@@ -26,7 +26,7 @@
  *              which is why this project carries the same licence
  *   hydall   — style gallery
  */
-const SLAY_VERSION = '5.2.0-exp.64';
+const SLAY_VERSION = '5.2.0-exp.67';
 // Where the last press started. A click on a window's dark backdrop closes the
 // window only if the press started there too: selecting text inside and letting
 // go outside must not close it.
@@ -1123,7 +1123,7 @@ const slayBackdropClick = (e, ov) => e.target === ov && _slayDownAt === ov;
                 const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
 
                 // The two upload tiles carry no data-id, so they are matched first.
-                if (t.closest('#sw-upload-trigger')) { stop(); swUpload(); return; }
+                if (t.closest('#sw-upload-trigger')) { stop(); swUpload(false, t.closest('#sw-upload-trigger')); return; }
                 if (t.closest('#sw-import-trigger')) { stop(); swUpload(true); return; }
                 if (t.closest('#sw-blank-trigger')) { stop(); swAddBlank(); return; }
 
@@ -1701,7 +1701,7 @@ const slayBackdropClick = (e, ov) => e.target === ov && _slayDownAt === ov;
             // #sw-tab-content and destroy this inline panel; the grid refreshes on close via
             // swRestoreInline→swRender.
             const replaceFile = el.querySelector('#sw-edit-file');
-            el.querySelector('#sw-edit-replace')?.addEventListener('click', () => replaceFile?.click());
+            el.querySelector('#sw-edit-replace')?.addEventListener('click', (e) => swAskPictureSource(e.currentTarget, (f) => onReplace(f)));
             el.querySelector('#sw-edit-export')?.addEventListener('click', () => swExportItem(item.id));
             // ✂ Crop the picture the item already has (or the one just picked and
             // not saved yet). Same rules as «Заменить»: a new file is held aside and
@@ -1736,8 +1736,8 @@ const slayBackdropClick = (e, ov) => e.target === ov && _slayDownAt === ov;
                 finally { try { toastr.clear(_tCrop); } catch (_) {} }
                 })().finally(() => { replaceInFlight = null; });
             });
-            replaceFile?.addEventListener('change', () => {
-                const f = replaceFile.files?.[0];
+            // A file or a clipboard picture (Blob): read the same way.
+            const onReplace = (f) => {
                 if (!f) return;
                 replaceInFlight = (async () => {
                 let _tReplace = null;
@@ -1777,7 +1777,7 @@ const slayBackdropClick = (e, ov) => e.target === ov && _slayDownAt === ov;
                 } catch (e) { if (!closed) toastr.error('Ошибка: ' + (e?.message || e), 'Гардероб'); }
                 finally { replaceFile.value = ''; try { toastr.clear(_tReplace); } catch (_) {} }
                 })().finally(() => { replaceInFlight = null; });
-            });
+            };
             el.querySelector('#sw-edit-save').addEventListener('click', async () => {
                 const saveBtn = el.querySelector('#sw-edit-save');
                 if (replaceInFlight) {
@@ -2123,15 +2123,113 @@ const slayBackdropClick = (e, ov) => e.target === ov && _slayDownAt === ov;
         }
     }
 
-    async function swUpload(importMode = false) {
+    // A picture from a file. Import mode: NO accept filter. With accept="image/*"
+    // Android opens the photo picker (gallery), which can hand over a re-encoded
+    // copy with the tEXt chunk stripped; the plain document picker returns
+    // original bytes.
+    function swPickFile(importMode, onFile) {
         const inp = document.createElement('input'); inp.type = 'file';
-        // Import mode: NO accept filter. With accept="image/*" Android opens the
-        // photo picker (gallery), which can hand over a re-encoded copy with the
-        // tEXt chunk stripped; the plain document picker returns original bytes.
         if (!importMode) inp.accept = 'image/*';
-        inp.addEventListener('change', async () => {
-            const f = inp.files?.[0]; if (!f) return;
-            const defaultName = f.name.replace(/\.[^.]+$/, '');
+        inp.addEventListener('change', () => { const f = inp.files?.[0]; if (f) onFile(f); });
+        // Safari only opens the picker for an input that is in the document.
+        inp.style.display = 'none';
+        document.body.appendChild(inp);
+        inp.click();
+        setTimeout(() => inp.remove(), 60000);
+    }
+
+    // A picture from the clipboard, as a Blob (no name).
+    function swPastePicture(onPick) {
+        if (!navigator.clipboard?.read) {
+            toastr.warning('Браузер не даёт прочитать буфер обмена на этой странице. Возьми картинку кнопкой «Файл».', 'Гардероб', { timeOut: 6000 });
+            return;
+        }
+        navigator.clipboard.read().then(async (items) => {
+            for (const item of items) {
+                const type = item.types.find(x => x.startsWith('image/'));
+                if (type) { onPick(await item.getType(type)); return; }
+            }
+            toastr.warning('В буфере нет картинки', 'Гардероб', { timeOut: 2500 });
+        }).catch((err) => toastr.error(`Буфер не прочитался: ${err?.message || err}`, 'Гардероб'));
+    }
+
+    // «Файл / Из буфера» under the button, like a ref slot's menu. The picker and
+    // the clipboard are opened right inside the click on the menu button: the
+    // browser allows either only during the user's own click.
+    function swAskPictureSource(anchor, onPick) {
+        let pop = document.getElementById('sw_source_popup');
+        if (!pop) {
+            pop = document.createElement('div');
+            pop.id = 'sw_source_popup';
+            pop.className = 'iig-slot-options-popup';
+            armPopupContainment(pop);
+        }
+        // A second press on the same button closes the menu.
+        if (pop._swAnchor === anchor && Date.now() - (pop._swClosedAt || 0) < 400) return;
+        pop._swClose?.();
+        // Last in <body>: above the wardrobe, which has the same z-index.
+        document.body.appendChild(pop);
+        pop.innerHTML = `
+            <button class="iig-popup-close" type="button" title="Закрыть" aria-label="Закрыть"><i class="fa-solid fa-xmark"></i></button>
+            <div class="iig-assign-title">Откуда картинка?</div>
+            <div class="iig-slot-options-row">
+                <button class="iig-slot-option-btn" type="button" data-act="file"><i class="fa-solid fa-folder-open"></i><span>Файл</span></button>
+                <button class="iig-slot-option-btn" type="button" data-act="paste"><i class="fa-solid fa-clipboard"></i><span>Из буфера</span></button>
+            </div>`;
+        const place = () => {
+            const r = (anchor || document.getElementById('sw-modal'))?.getBoundingClientRect();
+            pop.style.left = (r ? r.left : 20) + 'px';
+            pop.style.top = (r ? r.bottom + 6 : 20) + 'px';
+            requestAnimationFrame(() => clampPopupToViewport(pop));
+        };
+        // The menu is fixed, so on a scroll it follows its button, and closes only
+        // when the button has scrolled out of its list. Closing on any scroll shut
+        // it at once on a phone, where the list is still coasting after a swipe.
+        const onScroll = (e) => {
+            const r = anchor?.isConnected ? anchor.getBoundingClientRect() : null;
+            const host = (e?.target instanceof Element && e.target.contains(anchor))
+                ? e.target.getBoundingClientRect()
+                : { top: 0, bottom: window.innerHeight };
+            if (!r || r.bottom < host.top + 8 || r.top > host.bottom - 8) { close(); return; }
+            place();
+        };
+        const away = (e) => { if (!pop.contains(e.target)) close(); };
+        const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); } };
+        const close = () => {
+            pop.classList.remove('show');
+            pop._swClosedAt = Date.now();
+            pop._swClose = null;
+            document.removeEventListener('pointerdown', away, true);
+            window.removeEventListener('keydown', onKey, true);
+            window.removeEventListener('scroll', onScroll, true);
+            window.removeEventListener('resize', close);
+        };
+        pop._swClose = close;
+        pop._swAnchor = anchor;
+        pop.onclick = (e) => {
+            const b = e.target.closest('button'); if (!b) return;
+            e.preventDefault();
+            close();
+            if (b.dataset.act === 'file') swPickFile(false, onPick);
+            else if (b.dataset.act === 'paste') swPastePicture(onPick);
+        };
+        pop.classList.add('show');
+        place();
+        document.addEventListener('pointerdown', away, true);
+        window.addEventListener('keydown', onKey, true);
+        window.addEventListener('scroll', onScroll, true);
+        window.addEventListener('resize', close);
+    }
+
+    // «Загрузить»: a file or the clipboard. «Импорт»: a file only — the card's
+    // data lives inside the PNG, and a copy through the clipboard comes without it.
+    function swUpload(importMode = false, anchor = null) {
+        if (importMode) swPickFile(true, (f) => swUploadPicked(f, true));
+        else swAskPictureSource(anchor, (f) => swUploadPicked(f, false));
+    }
+
+    async function swUploadPicked(f, importMode) {
+            const defaultName = String(f.name || '').replace(/\.[^.]+$/, '');
 
             // Read the WHOLE file into memory right now, while the picker handle
             // is fresh. On Android a File is a content:// ticket that routinely
@@ -2241,12 +2339,6 @@ const slayBackdropClick = (e, ov) => e.target === ov && _slayDownAt === ov;
                 swRender();
                 toastr.success(`\u00AB${result.name}\u00BB ${card ? 'импортирован' : 'добавлен'}`, 'Гардероб');
             } catch (e) { toastr.error('Ошибка: ' + e.message, 'Гардероб'); }
-        });
-        // Safari only opens the picker for an input that is in the document.
-        inp.style.display = 'none';
-        document.body.appendChild(inp);
-        inp.click();
-        setTimeout(() => inp.remove(), 60000);
     }
 
     // A garment with no picture yet: the description is typed by hand and is
@@ -6023,7 +6115,7 @@ function sanitizeForHtml(text) {
 // fallback numbers for ST builds that don't export POPUP_TYPE on the context).
 // ── Обрезка картинки перед загрузкой ─────────────────────────────────────
 // Built as its own overlay rather than through callGenericPopup: this needs
-// pointer-drag over the image and three custom actions, and a popup wrapper
+// pointer-drag over the image and its own actions, and a popup wrapper
 // would fight both. Returns a data URL (cropped or whole), or null if the user
 // backed out entirely — callers must treat null as "abandon the upload".
 //
@@ -6068,6 +6160,7 @@ function slayCropImage(dataUrl, opts = {}) {
                 <div class="slay-crop-btns">
                     <button class="slay-crop-b primary" data-act="crop">Обрезать</button>
                     <button class="slay-crop-b" data-act="whole">Взять целиком</button>
+                    <button class="slay-crop-b edit" data-act="edit" title="Кисть, пипетка, текст, поворот — для того, что в рамке"><i class="fa-solid fa-paintbrush"></i>Редактор</button>
                     <button class="slay-crop-b ghost" data-act="reset" title="Сбросить рамку"><i class="fa-solid fa-rotate-left"></i></button>
                 </div>
             </div>`;
@@ -6188,6 +6281,7 @@ function slayCropImage(dataUrl, opts = {}) {
         });
 
         let settled = false;
+        let editing = false;          // the editor is open on top; this window waits
         const cleanups = [];
         const finish = (val) => {
             for (const fn of cleanups) { try { fn(); } catch (_) {} }
@@ -6198,6 +6292,7 @@ function slayCropImage(dataUrl, opts = {}) {
             resolve(val);
         };
         const onKey = (e) => {
+            if (editing) return;
             if (e.key !== 'Escape' && e.key !== 'Enter') return;
             // Capture phase + stop: Escape used to travel on to the wardrobe's
             // own handler, so cropping something opened from the wardrobe closed
@@ -6209,8 +6304,9 @@ function slayCropImage(dataUrl, opts = {}) {
         };
         document.addEventListener('keydown', onKey, true);
 
-        function doCrop() {
-            if (!img.naturalWidth) return finish(dataUrl);
+        // What is inside the frame, as a data URL.
+        function cropNow() {
+            if (!img.naturalWidth) return dataUrl;
             const NW = img.naturalWidth, NH = img.naturalHeight;
             // Straight from the fractions the frame was drawn with — no second
             // measurement, so nothing can have moved in between. Clamped so
@@ -6224,23 +6320,56 @@ function slayCropImage(dataUrl, opts = {}) {
             sh = Math.max(1, Math.min(sh, NH - sy));
             // Whole picture selected — hand back the original bytes untouched so
             // we never re-encode (and never lose) an image nobody wanted cropped.
-            if (sx <= 1 && sy <= 1 && sw >= NW - 2 && sh >= NH - 2) return finish(dataUrl);
+            if (sx <= 1 && sy <= 1 && sw >= NW - 2 && sh >= NH - 2) return dataUrl;
             try {
                 const c = document.createElement('canvas');
                 c.width = sw; c.height = sh;
                 c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
                 const mime = /^data:image\/png/i.test(dataUrl) ? 'image/png' : 'image/jpeg';
-                finish(c.toDataURL(mime, mime === 'image/jpeg' ? 0.92 : undefined));
+                return c.toDataURL(mime, mime === 'image/jpeg' ? 0.92 : undefined);
             } catch (err) {
                 iigLog('WARN', 'crop failed, using original:', err?.message);
-                finish(dataUrl);
+                return dataUrl;
             }
+        }
+        function doCrop() { finish(cropNow()); }
+
+        // Put the frame back where it was: after the editor this window was
+        // hidden, and a hidden picture measures zero.
+        function placeFromFractions() {
+            const box0 = imgBox();
+            if (!box0.w || !box0.h) return;
+            b = { x: box0.x + nb.x * box0.w, y: box0.y + nb.y * box0.h, w: nb.w * box0.w, h: nb.h * box0.h };
+            draw();
+        }
+
+        // «Редактор»: only what is inside the frame goes in. Its «Отмена» brings
+        // this window back as it was; its «Сохранить» ends the crop with the
+        // edited picture.
+        async function openEditor() {
+            if (editing || !img.naturalWidth) return;
+            editing = true;
+            const part = cropNow();
+            ov.style.display = 'none';
+            let out = null;
+            try {
+                out = await slayEditImage(part, { subtitle: 'Только то, что было в рамке · «Отмена» вернёт к обрезке' });
+            } catch (err) {
+                iigLog('WARN', 'editor failed:', err?.message);
+                toastr.error('Редактор не открылся: ' + (err?.message || err), 'SLAY Images');
+            }
+            editing = false;
+            if (settled) return;
+            if (out) { finish(out); return; }
+            ov.style.display = '';
+            placeFromFractions();
         }
 
         ov.querySelector('.slay-crop-btns').addEventListener('click', (e) => {
             const btn = e.target.closest('.slay-crop-b'); if (!btn) return;
             if (btn.dataset.act === 'crop') doCrop();
             if (btn.dataset.act === 'whole') finish(dataUrl);
+            if (btn.dataset.act === 'edit') openEditor();
             if (btn.dataset.act === 'reset') fit();
         });
         ov.querySelector('.slay-crop-x').addEventListener('click', () => finish(null));
@@ -6276,6 +6405,506 @@ function slayCropImage(dataUrl, opts = {}) {
         // listener keeps firing against detached nodes for the rest of the session.
         addEventListener('resize', fit, { passive: true });
         cleanups.push(() => removeEventListener('resize', fit));
+    });
+}
+
+// ── Редактор картинки ─────────────────────────────────────────────────────
+// Opened from the crop window with whatever is inside the frame: a brush to
+// paint something over, an eyedropper, text labels (a name next to each person
+// tells the model who is who), rotate and flip, undo and redo. Resolves with a
+// data URL, or null when the user backs out — the crop window then comes back
+// exactly as it was left.
+//
+// History is the list of operations replayed over the starting picture, not a
+// snapshot per step: one snapshot of a phone photo is tens of megabytes, and a
+// couple of dozen of them would take a phone tab down.
+const SLAY_EDIT_MAX_SIDE = 2048;           // refs and wardrobe shrink far below this anyway
+const SLAY_EDIT_PALETTE = ['#ffffff', '#000000', '#808080', '#e53935', '#fb8c00', '#fdd835', '#43a047', '#1e88e5'];
+const SLAY_EDIT_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif';
+// Colour and sizes carry over to the next picture in the same session. The tool
+// does not: the editor always opens with the brush.
+const slayEditPrefs = { color: '#ffffff', bsize: 18, tsize: 26, tstyle: 'stroke' };
+
+function slayEditImage(dataUrl, opts = {}) {
+    const P = slayEditPrefs;
+    const subtitle = opts.subtitle || '';
+
+    return new Promise((resolve) => {
+        const ov = document.createElement('div');
+        ov.className = 'slay-crop-ov slay-ed-ov';
+        const pal = SLAY_EDIT_PALETTE.map(c => `<button type="button" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('');
+        ov.innerHTML = `
+            <div class="slay-crop-box slay-ed-box" role="dialog" aria-label="Редактор">
+                <div class="slay-crop-head">
+                    <div>
+                        <div class="slay-crop-t">Редактор</div>
+                        ${subtitle ? `<div class="slay-crop-s">${sanitizeForHtml(subtitle)}</div>` : ''}
+                    </div>
+                    <button class="slay-crop-x" type="button" data-act="cancel" title="Назад к обрезке" aria-label="Назад к обрезке"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <div class="slay-ed-tools">
+                    <div class="slay-ed-seg">
+                        <button type="button" class="slay-ed-tb" data-tool="brush" title="Кисть — замазать цветом"><i class="fa-solid fa-paintbrush"></i><span>Кисть</span></button>
+                        <button type="button" class="slay-ed-tb" data-tool="pick" title="Пипетка — взять цвет с картинки"><i class="fa-solid fa-eye-dropper"></i><span>Пипетка</span></button>
+                        <button type="button" class="slay-ed-tb" data-tool="text" title="Текст — нажми на картинку и пиши"><i class="fa-solid fa-font"></i><span>Текст</span></button>
+                    </div>
+                    <div class="slay-ed-seg">
+                        <button type="button" class="slay-ed-tb" data-act="L" title="Повернуть влево"><i class="fa-solid fa-rotate-left"></i></button>
+                        <button type="button" class="slay-ed-tb" data-act="R" title="Повернуть вправо"><i class="fa-solid fa-rotate-right"></i></button>
+                        <button type="button" class="slay-ed-tb" data-act="H" title="Отразить по горизонтали"><i class="fa-solid fa-left-right"></i></button>
+                        <button type="button" class="slay-ed-tb" data-act="V" title="Отразить по вертикали"><i class="fa-solid fa-up-down"></i></button>
+                    </div>
+                    <div class="slay-ed-sp"></div>
+                    <div class="slay-ed-seg">
+                        <button type="button" class="slay-ed-tb" data-act="undo" title="Отменить (Ctrl+Z)"><i class="fa-solid fa-arrow-rotate-left"></i></button>
+                        <button type="button" class="slay-ed-tb" data-act="redo" title="Повторить (Ctrl+Y)"><i class="fa-solid fa-arrow-rotate-right"></i></button>
+                    </div>
+                </div>
+                <div class="slay-ed-opts">
+                    <label class="slay-ed-cur" title="Свой цвет"><input type="color" aria-label="Свой цвет"></label>
+                    <div class="slay-ed-pal">${pal}</div>
+                    <div class="slay-ed-size" data-for="brush"><i class="fa-solid fa-circle" style="font-size:7px"></i><input type="range" min="3" max="80" data-k="bsize" aria-label="Размер кисти"><i class="fa-solid fa-circle" style="font-size:14px"></i></div>
+                    <div class="slay-ed-size" data-for="text"><span style="font-size:10px">A</span><input type="range" min="10" max="72" data-k="tsize" aria-label="Размер текста"><span style="font-size:16px;font-weight:700">A</span></div>
+                    <div class="slay-ed-mini" data-for="text">
+                        <button type="button" data-ts="stroke" title="Обводка — читается на любом фоне">Обводка</button>
+                        <button type="button" data-ts="plate" title="Тёмная плашка под текстом">Плашка</button>
+                        <button type="button" data-ts="none">Без</button>
+                    </div>
+                    <div class="slay-ed-hint" data-for="pick">Нажми на картинку — этот цвет станет цветом кисти и текста</div>
+                </div>
+                <div class="slay-ed-stage">
+                    <div class="slay-ed-wrap">
+                        <canvas class="slay-ed-cv"></canvas>
+                        <div class="slay-ed-ring"></div>
+                        <div class="slay-ed-loupe"></div>
+                    </div>
+                    <div class="slay-ed-flash"></div>
+                </div>
+                <div class="slay-crop-info"><span class="slay-ed-dim">—</span><span class="slay-ed-steps">без изменений</span></div>
+                <div class="slay-ed-ask">
+                    <span>Выйти без сохранения? Правки пропадут.</span>
+                    <button type="button" class="y" data-act="ask-yes">Выйти</button>
+                    <button type="button" data-act="ask-no">Остаться</button>
+                </div>
+                <div class="slay-crop-btns">
+                    <button type="button" class="slay-crop-b" data-act="cancel">Отмена</button>
+                    <button type="button" class="slay-crop-b primary" data-act="save">Сохранить</button>
+                </div>
+            </div>`;
+        document.body.appendChild(ov);
+
+        const q = (s) => ov.querySelector(s);
+        const stage = q('.slay-ed-stage'), wrap = q('.slay-ed-wrap'), cv = q('.slay-ed-cv');
+        const ctx = cv.getContext('2d');
+        const ring = q('.slay-ed-ring'), loupe = q('.slay-ed-loupe'), flashEl = q('.slay-ed-flash');
+        const colorInp = q('.slay-ed-cur input'), ask = q('.slay-ed-ask');
+        const mime = /^data:image\/png/i.test(dataUrl) ? 'image/png' : 'image/jpeg';
+        const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+        let base = null;          // the starting picture, at working size
+        let ops = [];             // what has been done, in order
+        let undone = [];          // what undo took back, for redo
+        let tool = 'brush';
+        let prevTool = 'brush';
+        let stroke = null;        // the brush stroke under the finger right now
+        let box = null;           // the label being typed: { el, fx, fy }
+        let ready = false;
+        let settled = false;
+
+        // ── Drawing ──
+        function transformCanvas(k) {
+            const w = cv.width, h = cv.height;
+            const t = document.createElement('canvas');
+            const turn = k === 'L' || k === 'R';
+            t.width = turn ? h : w; t.height = turn ? w : h;
+            const tc = t.getContext('2d');
+            if (k === 'R') { tc.translate(h, 0); tc.rotate(Math.PI / 2); }
+            if (k === 'L') { tc.translate(0, w); tc.rotate(-Math.PI / 2); }
+            if (k === 'H') { tc.translate(w, 0); tc.scale(-1, 1); }
+            if (k === 'V') { tc.translate(0, h); tc.scale(1, -1); }
+            tc.drawImage(cv, 0, 0);
+            cv.width = t.width; cv.height = t.height;
+            ctx.drawImage(t, 0, 0);
+        }
+        // Black outline under light text, white under dark.
+        const contrast = (hex) => {
+            const n = parseInt(String(hex).slice(1), 16) || 0;
+            return (0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) > 140 ? '#000000' : '#ffffff';
+        };
+        function drawText(op) {
+            const fs = op.fs, pad = fs * 0.25, lh = fs * 1.2;
+            ctx.save();
+            ctx.font = `700 ${fs}px ${SLAY_EDIT_FONT}`;
+            // Put the baseline where the page put it in the label: the font's
+            // ascent and descent sit centred in the line, as CSS lays it out.
+            // 'top' alone landed a few pixels higher than the label showed.
+            const fm = ctx.measureText('Hg');
+            const asc = fm.fontBoundingBoxAscent, desc = fm.fontBoundingBoxDescent;
+            const exact = Number.isFinite(asc) && Number.isFinite(desc);
+            ctx.textBaseline = exact ? 'alphabetic' : 'top';
+            if (op.style === 'plate') {
+                const tw = Math.max(...op.lines.map(l => ctx.measureText(l).width));
+                const pw = tw + pad * 2, ph = op.lines.length * lh + pad * 2;
+                ctx.fillStyle = 'rgba(0,0,0,0.62)';
+                ctx.beginPath();
+                if (ctx.roundRect) ctx.roundRect(op.x, op.y, pw, ph, fs * 0.3); else ctx.rect(op.x, op.y, pw, ph);
+                ctx.fill();
+            }
+            op.lines.forEach((l, i) => {
+                const ly = exact ? op.y + pad + i * lh + (lh - asc - desc) / 2 + asc : op.y + pad + i * lh + (lh - fs) / 2;
+                if (op.style === 'stroke') {
+                    ctx.lineJoin = 'round';
+                    ctx.lineWidth = fs * 0.16;
+                    ctx.strokeStyle = contrast(op.color);
+                    ctx.strokeText(l, op.x + pad, ly);
+                }
+                ctx.fillStyle = op.color;
+                ctx.fillText(l, op.x + pad, ly);
+            });
+            ctx.restore();
+        }
+        function brushStyle(op) {
+            ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+            ctx.strokeStyle = op.color; ctx.fillStyle = op.color; ctx.lineWidth = op.w;
+        }
+        function applyOp(op) {
+            if (op.t === 'stroke') {
+                const p = op.pts;
+                ctx.save();
+                brushStyle(op);
+                ctx.beginPath();
+                if (p.length <= 2) { ctx.arc(p[0], p[1], op.w / 2, 0, Math.PI * 2); ctx.fill(); }
+                else { ctx.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]); ctx.stroke(); }
+                ctx.restore();
+            } else if (op.t === 'text') drawText(op);
+            else if (op.t === 'tf') transformCanvas(op.k);
+        }
+        function replay() {
+            cv.width = base.width; cv.height = base.height;
+            ctx.drawImage(base, 0, 0);
+            for (const op of ops) applyOp(op);
+        }
+        function addOp(op, alreadyDrawn = false) {
+            ops.push(op);
+            undone = [];
+            ask.classList.remove('show');
+            if (!alreadyDrawn) applyOp(op);
+            ui();
+        }
+
+        function ui() {
+            q('[data-act="undo"]').disabled = !ops.length && !box;
+            q('[data-act="redo"]').disabled = !undone.length;
+            q('.slay-ed-dim').textContent = cv.width ? `${cv.width} × ${cv.height}` : '—';
+            q('.slay-ed-steps').textContent = ops.length ? `правок: ${ops.length}` : 'без изменений';
+        }
+        function undo() {
+            if (stroke) return;           // a second finger must not cut the stroke in half
+            if (box) { removeBox(); return; }
+            if (!ops.length) return;
+            undone.push(ops.pop());
+            replay();
+            ui();
+        }
+        function redo() {
+            if (stroke || !undone.length) return;
+            const op = undone.pop();
+            ops.push(op);
+            applyOp(op);
+            ui();
+        }
+
+        // ── Tools ──
+        function setTool(t) {
+            // Only the brush prints the label being typed: the eyedropper is
+            // allowed to recolour it first.
+            if (t === 'brush') commitBox();
+            if (t === 'pick' && tool !== 'pick') prevTool = tool;
+            tool = t;
+            ov.querySelectorAll('.slay-ed-tb[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
+            stage.dataset.tool = t;
+            ov.querySelectorAll('.slay-ed-opts [data-for]').forEach(el => { el.hidden = el.dataset.for !== t; });
+            ring.style.display = 'none';
+            loupe.style.display = 'none';
+        }
+        function setColor(c) {
+            P.color = c;
+            q('.slay-ed-cur').style.background = c;
+            colorInp.value = c;
+            ov.querySelectorAll('.slay-ed-pal button').forEach(b => b.classList.toggle('on', b.dataset.c === c));
+            styleBox();
+        }
+        function markTextStyle() {
+            ov.querySelectorAll('.slay-ed-mini button').forEach(b => b.classList.toggle('on', b.dataset.ts === P.tstyle));
+        }
+
+        // Picture pixels per screen pixel: sizes are chosen on screen, drawn in the picture.
+        const scale = () => { const r = cv.getBoundingClientRect(); return r.width ? cv.width / r.width : 1; };
+        const toImg = (e, r = cv.getBoundingClientRect()) => ({
+            x: (e.clientX - r.left) * cv.width / (r.width || 1),
+            y: (e.clientY - r.top) * cv.height / (r.height || 1),
+        });
+        function pixelAt(x, y) {
+            const d = ctx.getImageData(clamp(x | 0, 0, cv.width - 1), clamp(y | 0, 0, cv.height - 1), 1, 1).data;
+            return '#' + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, '0')).join('');
+        }
+        let flashT = 0;
+        function flash(html) {
+            flashEl.innerHTML = html;
+            flashEl.classList.add('show');
+            clearTimeout(flashT);
+            flashT = setTimeout(() => flashEl.classList.remove('show'), 1300);
+        }
+
+        cv.addEventListener('pointerdown', (e) => {
+            if (!ready || stroke || e.button > 0) return;
+            const p = toImg(e);
+            if (tool === 'brush') {
+                try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+                stroke = { id: e.pointerId, op: { t: 'stroke', color: P.color, w: P.bsize * scale(), pts: [p.x, p.y] } };
+                applyOp(stroke.op);                 // the dot under the finger
+                e.preventDefault();
+            } else if (tool === 'pick') {
+                const hex = pixelAt(p.x, p.y);
+                setColor(hex);
+                flash(`<i class="sw" style="background:${hex}"></i> Цвет взят`);
+                setTool(prevTool === 'pick' ? 'brush' : prevTool);
+            } else if (tool === 'text') {
+                // No default: a mouse press on the canvas would take the focus
+                // straight back from the new label.
+                e.preventDefault();
+                commitBox();
+                newBox(p);
+            }
+        });
+        cv.addEventListener('pointermove', (e) => {
+            const r = cv.getBoundingClientRect();
+            const lx = e.clientX - r.left, ly = e.clientY - r.top;
+            if (tool === 'brush' && e.pointerType === 'mouse') {
+                ring.style.display = 'block';
+                ring.style.width = ring.style.height = P.bsize + 'px';
+                ring.style.left = lx + 'px'; ring.style.top = ly + 'px';
+            }
+            if (tool === 'pick' && e.pointerType === 'mouse' && ready) {
+                const p = toImg(e, r);
+                loupe.style.display = 'block';
+                loupe.style.background = pixelAt(p.x, p.y);
+                loupe.style.left = lx + 'px'; loupe.style.top = ly + 'px';
+            }
+            if (!stroke || e.pointerId !== stroke.id) return;
+            const pts = stroke.op.pts;
+            const evs = (typeof e.getCoalescedEvents === 'function' && e.getCoalescedEvents()) || [];
+            ctx.save();
+            brushStyle(stroke.op);
+            ctx.beginPath();
+            ctx.moveTo(pts[pts.length - 2], pts[pts.length - 1]);
+            for (const ev of (evs.length ? evs : [e])) {
+                const p = toImg(ev, r);
+                pts.push(p.x, p.y);
+                ctx.lineTo(p.x, p.y);
+            }
+            ctx.stroke();
+            ctx.restore();
+        });
+        const endStroke = (e) => {
+            if (!stroke || e.pointerId !== stroke.id) return;
+            const op = stroke.op;
+            stroke = null;
+            try { cv.releasePointerCapture(e.pointerId); } catch (_) {}
+            addOp(op, true);
+        };
+        cv.addEventListener('pointerup', endStroke);
+        cv.addEventListener('pointercancel', endStroke);
+        cv.addEventListener('pointerleave', () => { ring.style.display = 'none'; loupe.style.display = 'none'; });
+        // A tap beside the picture while writing prints the label.
+        stage.addEventListener('pointerdown', (e) => { if (e.target === stage && tool === 'text') commitBox(); });
+
+        // ── Text: a live label over the picture, printed into it by ✓, by the
+        // next tap, by the brush, a turn or «Сохранить» ──
+        function newBox(p) {
+            const el = document.createElement('div');
+            el.className = 'slay-ed-tbox';
+            el.innerHTML = `<div class="slay-ed-tbar"><span class="grip" title="Перетащить"><i class="fa-solid fa-up-down-left-right"></i></span><button type="button" class="ok" title="Готово"><i class="fa-solid fa-check"></i></button><button type="button" class="del" title="Убрать"><i class="fa-solid fa-trash-can"></i></button></div><div class="slay-ed-ttext" contenteditable="true" spellcheck="false" data-ph="Имя…"></div>`;
+            wrap.appendChild(el);
+            box = { el, fx: clamp(p.x / cv.width, 0, 0.98), fy: clamp(p.y / cv.height, 0, 0.98) };
+            placeBox();
+            styleBox();
+            const t = el.querySelector('.slay-ed-ttext');
+            // Focus right inside the tap (iOS shows the keyboard only then), and
+            // once more after it in case the browser moved the focus away.
+            try { t.focus(); } catch (_) {}
+            setTimeout(() => { if (box?.el === el && document.activeElement !== t) { try { t.focus(); } catch (_) {} } }, 0);
+            el.querySelector('.ok').addEventListener('click', (e) => { e.stopPropagation(); commitBox(); });
+            el.querySelector('.del').addEventListener('click', (e) => { e.stopPropagation(); removeBox(); });
+            t.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); removeBox(); }
+                else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitBox(); }
+            });
+            // Plain text only: a paste from a web page would bring its fonts along.
+            t.addEventListener('paste', (e) => {
+                e.preventDefault();
+                const s = e.clipboardData?.getData('text/plain') || '';
+                if (s) document.execCommand('insertText', false, s);
+            });
+            const grip = el.querySelector('.grip');
+            grip.addEventListener('pointerdown', (e) => {
+                if (!box) return;
+                e.preventDefault();
+                e.stopPropagation();
+                try { grip.setPointerCapture(e.pointerId); } catch (_) {}
+                const r0 = cv.getBoundingClientRect(), sx = e.clientX, sy = e.clientY, fx0 = box.fx, fy0 = box.fy;
+                const mv = (ev) => {
+                    if (!box) return;
+                    box.fx = clamp(fx0 + (ev.clientX - sx) / r0.width, 0, 0.98);
+                    box.fy = clamp(fy0 + (ev.clientY - sy) / r0.height, 0, 0.98);
+                    placeBox();
+                };
+                const up = () => {
+                    grip.removeEventListener('pointermove', mv);
+                    grip.removeEventListener('pointerup', up);
+                    grip.removeEventListener('pointercancel', up);
+                };
+                grip.addEventListener('pointermove', mv);
+                grip.addEventListener('pointerup', up);
+                grip.addEventListener('pointercancel', up);
+            });
+            ui();
+        }
+        function placeBox() {
+            if (!box) return;
+            box.el.style.left = (box.fx * 100) + '%';
+            box.el.style.top = (box.fy * 100) + '%';
+            // Near the top edge the buttons go under the text, not off the picture.
+            box.el.classList.toggle('below', box.fy * cv.getBoundingClientRect().height < 42);
+        }
+        function styleBox() {
+            if (!box) return;
+            const t = box.el.querySelector('.slay-ed-ttext');
+            t.style.fontSize = P.tsize + 'px';
+            t.style.color = P.color;
+            const o = contrast(P.color), w = Math.max(1, Math.round(P.tsize * 0.08));
+            t.style.textShadow = P.tstyle === 'stroke'
+                ? [[w, 0], [-w, 0], [0, w], [0, -w], [w, w], [-w, -w], [w, -w], [-w, w]].map(([x, y]) => `${x}px ${y}px 0 ${o}`).join(',')
+                : 'none';
+            t.style.background = P.tstyle === 'plate' ? 'rgba(0,0,0,.62)' : 'transparent';
+        }
+        function removeBox() {
+            if (!box) return;
+            box.el.remove();
+            box = null;
+            ui();
+        }
+        function commitBox() {
+            if (!box) return;
+            // Read before removing: a detached element has no line breaks in innerText.
+            const text = box.el.querySelector('.slay-ed-ttext').innerText.replace(/ /g, ' ').replace(/\n+$/, '');
+            const { fx, fy } = box;
+            box.el.remove();
+            box = null;
+            if (!text.trim()) { ui(); return; }
+            addOp({ t: 'text', lines: text.split('\n'), x: fx * cv.width, y: fy * cv.height, fs: P.tsize * scale(), color: P.color, style: P.tstyle });
+        }
+
+        // ── Leaving ──
+        const dirty = () => ops.length > 0 || !!(box && box.el.querySelector('.slay-ed-ttext').textContent.trim());
+        function tryCancel() {
+            if (dirty()) ask.classList.add('show');
+            else done(null);
+        }
+        function save() {
+            commitBox();
+            // Nothing changed: the bytes that came in, not a re-encoded copy.
+            if (!ops.length) { done(dataUrl); return; }
+            let out;
+            try { out = cv.toDataURL(mime, mime === 'image/jpeg' ? 0.92 : undefined); }
+            catch (err) {
+                iigLog('WARN', 'editor: export failed:', err?.message);
+                toastr.error('Не получилось сохранить правки', 'SLAY Images');
+                return;
+            }
+            done(out);
+        }
+        function done(val) {
+            if (settled) return;
+            settled = true;
+            clearTimeout(flashT);
+            document.removeEventListener('keydown', onKey, true);
+            removeEventListener('resize', placeBox);
+            ov.remove();
+            resolve(val);
+        }
+
+        q('.slay-ed-box').addEventListener('click', (e) => {
+            const b = e.target.closest('button');
+            if (!b) return;
+            if (b.dataset.tool) { setTool(b.dataset.tool); return; }
+            if (b.dataset.c) { setColor(b.dataset.c); return; }
+            if (b.dataset.ts) { P.tstyle = b.dataset.ts; markTextStyle(); styleBox(); return; }
+            switch (b.dataset.act) {
+                case 'L': case 'R': case 'H': case 'V': if (stroke) break; commitBox(); addOp({ t: 'tf', k: b.dataset.act }); placeBox(); break;
+                case 'undo': undo(); break;
+                case 'redo': redo(); break;
+                case 'cancel': tryCancel(); break;
+                case 'ask-yes': done(null); break;
+                case 'ask-no': ask.classList.remove('show'); break;
+                case 'save': save(); break;
+            }
+        });
+        colorInp.addEventListener('input', () => setColor(colorInp.value));
+        for (const inp of ov.querySelectorAll('.slay-ed-size input')) {
+            inp.value = P[inp.dataset.k];
+            inp.addEventListener('input', () => { P[inp.dataset.k] = +inp.value; styleBox(); });
+        }
+
+        // Keys. Capture phase + stop, like the crop window: Escape must not travel
+        // on to the wardrobe and close it underneath. Ctrl+Z by the key's place,
+        // not its letter — on a Russian layout the letter is «я».
+        const onKey = (e) => {
+            if (e.target?.closest?.('.slay-ed-tbox')) return;      // typing a label: it handles its own keys
+            const mod = e.ctrlKey || e.metaKey;
+            if (e.key === 'Escape') {
+                e.preventDefault(); e.stopPropagation();
+                if (ask.classList.contains('show')) ask.classList.remove('show');
+                else tryCancel();
+            } else if (mod && e.code === 'KeyZ' && !e.shiftKey) {
+                e.preventDefault(); e.stopPropagation(); undo();
+            } else if (mod && (e.code === 'KeyY' || (e.code === 'KeyZ' && e.shiftKey))) {
+                e.preventDefault(); e.stopPropagation(); redo();
+            }
+        };
+        document.addEventListener('keydown', onKey, true);
+        // Typing a label must not reach the tavern's own hotkeys.
+        ov.addEventListener('keydown', (e) => e.stopPropagation());
+        // Same reason as the crop window: the document-level "clicked outside"
+        // handlers would close the wardrobe and the ref menus underneath. The
+        // backdrop does nothing here — a stray tap must not throw edits away.
+        for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click', 'touchstart', 'touchend']) {
+            ov.addEventListener(type, (e) => e.stopPropagation());
+        }
+        addEventListener('resize', placeBox, { passive: true });
+
+        setTool(tool);
+        setColor(P.color);
+        markTextStyle();
+        ui();
+
+        const img = new Image();
+        img.onload = () => {
+            if (settled) return;
+            const k = Math.min(1, SLAY_EDIT_MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+            base = document.createElement('canvas');
+            base.width = Math.max(1, Math.round(img.naturalWidth * k));
+            base.height = Math.max(1, Math.round(img.naturalHeight * k));
+            base.getContext('2d').drawImage(img, 0, 0, base.width, base.height);
+            replay();
+            ready = true;
+            ui();
+        };
+        img.onerror = () => {
+            toastr.error('Не удалось открыть картинку в редакторе', 'SLAY Images');
+            done(null);
+        };
+        img.src = dataUrl;
     });
 }
 
