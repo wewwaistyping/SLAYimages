@@ -2103,7 +2103,7 @@
     /* Fixed height. Screen switches (main ↔ sub-picker) never change the
        popup's outer size, so it doesn't "jump" when you tap a category.
        On short viewports fall back to 100dvh - 24px. */
-    height: min(460px, calc(100dvh - 24px));
+    height: min(640px, calc(100dvh - 24px));
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -4436,3 +4436,52 @@ button.slay-card-look { cursor: pointer; }
 @media (max-height: 520px) {
     .slay-ed-cv { max-height: 40vh; max-height: 40dvh; }
 }
+
+/* ============ Студия: свои шаблоны ============ */
+.slay-studio-chip.mine { border-style: dashed; border-color: color-mix(in srgb, var(--slay-pink) 60%, transparent); display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
+.slay-studio-chip.mine.on { border-style: solid; }
+.slay-studio-chip.mine .fa-chevron-down, .slay-studio-chip.mine .fa-chevron-up { font-size: 0.75em; opacity: 0.8; }
+.slay-studio-tpl { margin-top: 6px; border: 1px solid color-mix(in srgb, var(--slay-pink) 30%, transparent); border-radius: 12px; background: #121218; overflow: hidden; }
+.slay-studio-tpl[hidden] { display: none; }
+.slay-studio-tpl-it { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.1); cursor: pointer; }
+.slay-studio-tpl-it:hover { background: rgba(255,255,255,0.04); }
+.slay-studio-tpl-it.on { background: color-mix(in srgb, var(--slay-pink) 10%, transparent); }
+.slay-studio-tpl-it .tx { flex: 1; min-width: 0; }
+.slay-studio-tpl-it .tx b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slay-studio-tpl-it .tx span { display: block; opacity: 0.6; font-size: 0.88em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slay-studio-tpl-it .ar { flex: none; font-size: 0.8em; opacity: 0.7; border: 1px solid rgba(255,255,255,0.16); border-radius: 6px; padding: 1px 6px; }
+.slay-studio-tpl-it button { flex: none; width: 36px; height: 36px; padding: 0; border-radius: 8px; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.06); color: inherit; cursor: pointer; display: grid; place-items: center; }
+.slay-studio-tpl-it button:hover { border-color: var(--slay-pink); color: var(--slay-pink); }
+.slay-studio-tpl-empty { padding: 12px; opacity: 0.65; font-size: 0.92em; text-align: center; }
+.slay-studio-tpl-new { display: block; width: calc(100% - 20px); margin: 9px 10px; min-height: 38px; border-radius: 9px; border: 1px solid color-mix(in srgb, var(--slay-pink) 30%, transparent); background: color-mix(in srgb, var(--slay-pink) 10%, transparent); color: var(--slay-pink); font: inherit; font-size: 0.92em; cursor: pointer; }
+.slay-cs code[data-ins] { cursor: pointer; background: rgba(255,255,255,0.1); border-radius: 5px; padding: 0 5px; }
+
+/* Быстрая смена: локация */
+.sw-pp-locs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.sw-pp-loc { min-width: 0; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: center; }
+.sw-pp-loc-th { aspect-ratio: 1; box-sizing: border-box; border-radius: 8px; border: 2px solid transparent; background: rgba(255,255,255,0.05) center / cover no-repeat; display: flex; align-items: center; justify-content: center; color: rgba(255,255,255,0.4); font-size: 1.1em; transition: border-color 0.15s; }
+.sw-pp-loc:hover .sw-pp-loc-th { border-color: color-mix(in srgb, var(--slay-pink) 45%, transparent); }
+.sw-pp-loc.on .sw-pp-loc-th { border-color: var(--slay-pink); box-shadow: 0 0 0 2px color-mix(in srgb, var(--slay-pink) 25%, transparent); }
+.sw-pp-loc-n { font-size: 0.72em; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.7; }
+.sw-pp-loc.on .sw-pp-loc-n { opacity: 1; color: var(--slay-pink); font-weight: 600; }
+.sw-pp-section-loc .sw-pp-empty-line { padding: 6px 8px; }
+/* Always in sight: the rest of the menu scrolls under it. */
+.sw-pp-section-loc { position: sticky; bottom: 0; z-index: 1; flex-shrink: 0; margin-top: auto; padding-top: 10px; padding-bottom: 10px; background: rgb(18, 16, 24); border-top: 1px solid rgba(255,255,255,0.08); }
+/* sw-pp-fit: the menu fits without scrolling. The two «Сейчас надето» pictures give up height first. */
+.sw-pp-screen-main > .sw-pp-section { flex-shrink: 0; }
+.sw-pp-screen-main > .sw-pp-section-preview { flex: 0 1 auto; min-height: 150px; display: flex; flex-direction: column; overflow: hidden; }
+.sw-pp-section-preview .sw-pp-title, .sw-pp-section-preview .sw-pp-members { flex-shrink: 0; }
+.sw-pp-section-preview .sw-pp-preview-grid { flex: 0 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.sw-pp-section-preview .sw-pp-slot { display: flex; flex-direction: column; min-height: 0; }
+.sw-pp-section-preview .sw-pp-slot > * { flex-shrink: 0; }
+.sw-pp-section-preview .sw-pp-slot > .sw-pp-thumb { flex: 0 1 auto; min-height: 0; }
+@media (max-height: 700px) {
+    .sw-pp-screen-main > .sw-pp-section { padding-top: 8px; padding-bottom: 8px; }
+    .sw-pp-title { margin-bottom: 6px; }
+    .sw-pp-cats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .sw-pp-cat-btn { height: 42px; }
+}
+
+/* Подписи слотов: «NPC 2 (Анна)» — длинное имя обрезается, целиком в подсказке. */
+.iig-assign-buttons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.iig-assign-btn, .iig-look-chip, .iig-lb-chip { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

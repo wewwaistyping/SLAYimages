@@ -26,7 +26,7 @@
  *              which is why this project carries the same licence
  *   hydall   — style gallery
  */
-const SLAY_VERSION = '5.2.0-exp.67';
+const SLAY_VERSION = '5.2.0-exp.71';
 // Where the last press started. A click on a window's dark backdrop closes the
 // window only if the press started there too: selecting text inside and letting
 // go outside must not close it.
@@ -2744,6 +2744,31 @@ const slayBackdropClick = (e, ov) => e.target === ov && _slayDownAt === ov;
         // Only show tags that have at least 1 visible item — clutter-free UX
         const activeTags = TAG_KEYS.filter(tk => byTag[tk].length > 0);
 
+        // «Локация»: the pinned place of this chat, the same one the reference
+        // settings mark as «Сейчас здесь».
+        const locs = slaySceneLocs().filter(slayLocUsable);
+        const here = slayHereLocation(locs);
+        const locSeen = {};
+        const locLabel = (l) => {
+            const n = swNameList(l.name)[0] || l.name;
+            if (locs.filter(x => (swNameList(x.name)[0] || x.name) === n).length < 2) return n;
+            locSeen[n] = (locSeen[n] || 0) + 1;
+            return `${n} ${locSeen[n]}`;
+        };
+        const locSrc = (l) => l.imagePath || (l.imageBase64 ? 'data:image/jpeg;base64,' + l.imageBase64 : '');
+        const locTiles = locs.length
+            ? `<button type="button" class="sw-pp-loc${here ? '' : ' on'}" data-here="" title="Без закреплённой локации">
+                    <div class="sw-pp-loc-th"><i class="fa-solid fa-ban"></i></div>
+                    <div class="sw-pp-loc-n">Никакая</div>
+                </button>` + locs.map((l, i) => {
+                const label = locLabel(l);
+                return `<button type="button" class="sw-pp-loc${l === here ? ' on' : ''}" data-here="${esc(slayLocKey(l))}" data-i="${i}" title="${esc(label)}">
+                    <div class="sw-pp-loc-th">${locSrc(l) ? '' : '<i class="fa-solid fa-align-left"></i>'}</div>
+                    <div class="sw-pp-loc-n">${esc(label)}</div>
+                </button>`;
+            }).join('')
+            : '';
+
         const catButtons = activeTags.map(tk => {
             const items = byTag[tk];
             const multi = items.length > 1 ? ' sw-pp-cat-multi' : '';
@@ -2770,6 +2795,10 @@ const slayBackdropClick = (e, ov) => e.target === ov && _slayDownAt === ov;
                         <div class="sw-pp-cats">
                             ${catButtons || '<div class="sw-pp-empty-line">Нет полных комплектов</div>'}
                         </div>
+                    </div>
+                    <div class="sw-pp-section sw-pp-section-loc">
+                        <div class="sw-pp-title">Локация</div>
+                        ${locTiles ? `<div class="sw-pp-locs">${locTiles}</div>` : '<div class="sw-pp-empty-line">Локаций нет. Добавьте их в настройках SLAY, в рефах.</div>'}
                     </div>
                 </div>
                 <div class="sw-pp-screen sw-pp-screen-sub" hidden>
@@ -2834,6 +2863,21 @@ const slayBackdropClick = (e, ov) => e.target === ov && _slayDownAt === ov;
                 const tk = btn.dataset.tag;
                 const items = byTag[tk] || [];
                 if (items.length > 0) swShowSubgrid(tk, items);
+            });
+        });
+        // Location tile: pin that place (or none) for the chat.
+        el.querySelectorAll('.sw-pp-loc').forEach(btn => {
+            const l = btn.dataset.i != null ? locs[+btn.dataset.i] : null;
+            const src = l ? locSrc(l) : '';
+            const th = btn.querySelector('.sw-pp-loc-th');
+            if (src && th) th.style.backgroundImage = `url("${src.replace(/"/g, '\\"')}")`;
+            btn.addEventListener('click', (e) => {
+                e.preventDefault(); e.stopPropagation();
+                if (btn.classList.contains('on')) return;
+                slaySetHere(l);
+                try { renderRefSlots(); } catch (_) { }
+                toastr.info(l ? `Локация: ${btn.title}` : 'Локация снята', '\u{1F45A} Гардероб', { timeOut: 1800 });
+                swRenderPreviewPopup();
             });
         });
         // Apply thumbs via JS-set style (dodges CSS url() escaping hell —
@@ -9847,12 +9891,40 @@ async function slayImageToSlot(src, key, labelText = '') {
         const path = await saveRefImageToFile(small, label);
         for (const sl of slots) applyPathToSlot(sl, refType, idx, path);
         pushRecentRef(path);
-        toastr.success(`Поставлено в «${labelText || key}» — проверь имя в слоте`, 'SLAY Images', { timeOut: 3500 });
+        toastr.success(`Поставлено в «${String(labelText || key).replace(/\s*\(.*\)$/, '')}» — проверь имя в слоте`, 'SLAY Images', { timeOut: 3500 });
         return true;
     } catch (err) { toastr.error('Не вышло: ' + (err?.message || err), 'SLAY Images'); return false; }
 }
+// «NPC 2 (Анна)», «Локация 1 (кухня)», «NPC 3 (пусто)»: the slot and who is
+// in it now, so a picture is not put over the wrong one.
+function slayRefSlotLabel(key) {
+    if (key === 'char') return '{{char}}';
+    if (key === 'user') return '{{user}}';
+    const m = /^(npc|loc)-(\d+)$/.exec(String(key || ''));
+    if (!m) return String(key || '');
+    const i = +m[2];
+    const base = (m[1] === 'npc' ? 'NPC ' : 'Локация ') + (i + 1);
+    let ref = null;
+    try {
+        const refs = getCurrentCharacterRefs();
+        ref = (m[1] === 'npc' ? refs.npcReferences : slayRefList(refs, 'loc'))?.[i] || null;
+    } catch (_) { return base; }
+    const name = swNameList(ref?.name)[0] || '';
+    if (name) return `${base} (${name})`;
+    const filled = hasManualReference(ref) || (m[1] === 'loc' && String(ref?.desc || '').trim());
+    return `${base} (${filled ? 'без имени' : 'пусто'})`;
+}
+// The library's slot buttons stay on screen while the slots change (another
+// chat, a typed name, a new picture): their «(name)» is refreshed in place.
+function slayRefreshSlotLabels() {
+    for (const b of document.querySelectorAll('#slay_look_slots .iig-look-chip[data-key]')) {
+        const l = slayRefSlotLabel(b.dataset.key);
+        if (b.textContent !== l) b.textContent = l;
+        if (b.title !== l) b.title = l;
+    }
+}
 function slayRefSlotChoices() {
-    return [['char', '{{char}}'], ['user', '{{user}}'], ...[0, 1, 2, 3].map(i => ['npc-' + i, 'NPC ' + (i + 1)]), ...[...Array(LOC_SLOTS).keys()].map(i => ['loc-' + i, 'Локация ' + (i + 1)])];
+    return ['char', 'user', ...[0, 1, 2, 3].map(i => 'npc-' + i), ...[...Array(LOC_SLOTS).keys()].map(i => 'loc-' + i)].map(k => [k, slayRefSlotLabel(k)]);
 }
 
 // «Правка» needs a provider that takes reference pictures.
@@ -10987,6 +11059,7 @@ function renderRefSlots() {
     slayRenderHereRow();
     slayUpdateLocationPrompt();
     updateSectionStatusesSoon();
+    slayRefreshSlotLabels();
 }
 
 // «Сейчас здесь»: chips under the location slots.
@@ -11595,6 +11668,7 @@ function applyPathToSlot(slotEl, refType, npcIndex, savedPath) {
         if (wasHere) slaySetHere(list[npcIndex]);
     }
     saveSettings();
+    slayRefreshSlotLabels();
     if (slotEl) {
         const thumb = slotEl.querySelector('.iig-ref-thumb'); if (thumb) thumb.src = savedPath;
         const tw = slotEl.querySelector('.iig-ref-thumb-wrap'); if (tw) tw.classList.add('has-image');
@@ -11617,6 +11691,7 @@ function applyNameToSlot(slotEl, refType, npcIndex, name) {
     saveSettings();
     const input = slotEl?.querySelector('.iig-ref-name');
     if (input) input.value = name;
+    slayRefreshSlotLabels();
 }
 
 // Every slot matching a ref key. Normally one; returns more only when a stale
@@ -12115,7 +12190,7 @@ function renderSavedPortraits() {
     if (chips) {
         const btns = [];
         if (sel?.kind === 'place') {
-            for (let i = 0; i < LOC_SLOTS; i++) btns.push(`<button class="iig-look-chip" data-key="loc-${i}">Локация ${i + 1}</button>`);
+            for (let i = 0; i < LOC_SLOTS; i++) { const l = sanitizeForHtml(slayRefSlotLabel(`loc-${i}`)); btns.push(`<button class="iig-look-chip" data-key="loc-${i}" title="${l}">${l}</button>`); }
         } else {
             btns.push(`<button class="iig-look-chip" data-key="char">{{char}}</button>`, `<button class="iig-look-chip" data-key="user">{{user}}</button>`);
             const seen = new Set();
@@ -12123,7 +12198,8 @@ function renderSavedPortraits() {
                 const idx = String(sl.dataset.npcIndex != null ? sl.dataset.npcIndex : i);
                 if (seen.has(idx)) return;
                 seen.add(idx);
-                btns.push(`<button class="iig-look-chip" data-key="npc-${idx}">NPC ${Number(idx) + 1}</button>`);
+                const l = sanitizeForHtml(slayRefSlotLabel(`npc-${idx}`));
+                btns.push(`<button class="iig-look-chip" data-key="npc-${idx}" title="${l}">${l}</button>`);
             });
         }
         chips.innerHTML = btns.join('');
@@ -12693,9 +12769,10 @@ function showAssignPopup(anchor, path, name = '') {
         const idx = String(slot.dataset.npcIndex ?? i);
         if (seenNpc.has(idx)) return;
         seenNpc.add(idx);
-        slotButtons.push(`<button class="iig-assign-btn" data-key="npc-${idx}">NPC ${Number(idx) + 1}</button>`);
+        const l = sanitizeForHtml(slayRefSlotLabel(`npc-${idx}`));
+        slotButtons.push(`<button class="iig-assign-btn" data-key="npc-${idx}" title="${l}">${l}</button>`);
     });
-    for (let i = 0; i < LOC_SLOTS; i++) slotButtons.push(`<button class="iig-assign-btn" data-key="loc-${i}">Локация ${i + 1}</button>`);
+    for (let i = 0; i < LOC_SLOTS; i++) { const l = sanitizeForHtml(slayRefSlotLabel(`loc-${i}`)); slotButtons.push(`<button class="iig-assign-btn" data-key="loc-${i}" title="${l}">${l}</button>`); }
     popup.innerHTML = `
         <button class="iig-popup-close" type="button" title="Закрыть" aria-label="Закрыть"><i class="fa-solid fa-xmark"></i></button>
         <div class="iig-assign-title">Куда применить?${name ? ` <span style="opacity:.75;font-weight:400;">— ${sanitizeForHtml(name)}</span>` : ''}</div>
@@ -13097,6 +13174,7 @@ function bindRefSlotEvents() {
                 list[npcIndex].name = value;
                 if (wasHere) slaySetHere(value ? list[npcIndex] : null);
             }
+            slayRefreshSlotLabels();
         };
         slot.querySelector('.iig-ref-desc-btn')?.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); slayEditLocationDialog(npcIndex); });
         if (nameInput) {
@@ -13185,6 +13263,7 @@ function bindRefSlotEvents() {
             const thumb = slot.querySelector('.iig-ref-thumb'); if (thumb) thumb.src = '';
             const tw = slot.querySelector('.iig-ref-thumb-wrap'); if (tw) tw.classList.remove('has-image');
             slot.querySelector('.iig-ref-name').value = '';
+            slayRefreshSlotLabels();
             toastr.info('Слот очищен', 'SLAY Images', { timeOut: 2000 });
         });
     }
@@ -15818,12 +15897,30 @@ function slayStudioCostText() {
     return `${_studio.raw ? '' : rw}${n} ${slayPlural(n, 'запрос', 'запроса', 'запросов')} к провайдеру картинок.`;
 }
 
+// The user's own templates («Мои шаблоны»): { id, label, idea, ar }. Shared by
+// every chat. A task key «own:<id>» points at one of them.
+function slayStudioOwnTasks() {
+    const s = getSettings();
+    if (!Array.isArray(s.studioTemplates)) s.studioTemplates = [];
+    return s.studioTemplates;
+}
+function slayStudioTask(key) {
+    const k = String(key || '');
+    if (k.startsWith('own:')) {
+        const t = slayStudioOwnTasks().find(x => 'own:' + x.id === k);
+        // Its own text only: who is in the frame stays as the user picked.
+        if (t) return { label: t.label, idea: String(t.idea || ''), who: [], ar: t.ar || '', own: true };
+    }
+    return SLAY_STUDIO_TASKS[k] || SLAY_STUDIO_TASKS.free;
+}
+
 function slayStudioFill(opts) {
-    const t = SLAY_STUDIO_TASKS[_studio.task];
+    const t = slayStudioTask(_studio.task);
     if (!t?.idea) return null;
     const people = opts.filter(o => _studio.who.has(o.key) && o.kind !== 'loc').map(o => o.label);
     const loc = opts.find(o => _studio.who.has(o.key) && o.kind === 'loc');
-    return t.idea.replace('{who}', people.join(' and ') || 'a person').replace('{loc}', loc ? loc.label : 'a room').replace('{locp}', loc ? ' in ' + loc.label : '');
+    const who = people.join(' and ') || 'a person', where = loc ? loc.label : 'a room', locp = loc ? ' in ' + loc.label : '';
+    return t.idea.replace(/\{who\}/g, () => who).replace(/\{loc\}/g, () => where).replace(/\{locp\}/g, () => locp);
 }
 
 // PC: a floating window over the chat (drag by the header, resize by the
@@ -16084,6 +16181,7 @@ function openSlayStudio() {
           <div class="slay-studio-left">
             <div class="slay-studio-lbl">Что рисуем</div>
             <div class="slay-studio-chips" data-zone="tasks"></div>
+            <div class="slay-studio-tpl" data-zone="tpl" hidden></div>
             <div class="slay-studio-lbl">Кто и где в кадре</div>
             <div class="slay-studio-chips" data-zone="who"></div>
             <div class="slay-studio-note" data-zone="refline"></div>
@@ -16093,6 +16191,7 @@ function openSlayStudio() {
                 <button type="button" data-act="iundo" title="Шаг назад"><i class="fa-solid fa-rotate-left"></i></button>
                 <button type="button" data-act="iredo" title="Шаг вперёд"><i class="fa-solid fa-rotate-right"></i></button>
                 <button type="button" data-act="iclear" title="Очистить (шаг назад вернёт)"><i class="fa-solid fa-eraser"></i></button>
+                <button type="button" data-act="tpl-save" title="Сохранить этот текст как свой шаблон"><i class="fa-regular fa-bookmark"></i></button>
             </span></div>
             <textarea class="text_pole slay-studio-idea" rows="3" placeholder="например: они на кухне ночью, она смеётся над его шуткой"></textarea>
             <label class="slay-studio-check"><input type="checkbox" data-zone="raw"> Без переделки — отправить в генерацию как есть</label>
@@ -16152,6 +16251,7 @@ function openSlayStudio() {
         q('iundo').disabled = !(_studio.ideaPos > 0 || h[_studio.ideaPos].v !== ideaEl.value);
         q('iredo').disabled = _studio.ideaPos >= h.length - 1 || h[_studio.ideaPos].v !== ideaEl.value;
         q('iclear').disabled = !ideaEl.value;
+        q('tpl-save').disabled = !ideaEl.value.trim();
     };
     const ideaSnap = () => {
         clearTimeout(ideaTimer); ideaTimer = 0;
@@ -16217,11 +16317,87 @@ function openSlayStudio() {
     };
     drawStyle();
 
+    let tplOpen = false;          // the «Мои шаблоны» list is unfolded
+    // The template form: a new one (optionally from the idea's text) or an edit.
+    const editTpl = async (id, preset = '') => {
+        const list = slayStudioOwnTasks();
+        const cur = id ? list.find(x => x.id === id) || null : null;
+        const wrap = document.createElement('div');
+        wrap.className = 'iig-fm slay-cs';
+        wrap.innerHTML = `
+            <div class="iig-fm-title">${cur ? 'Изменить шаблон' : 'Свой шаблон'}</div>
+            <label class="slay-cs-l"><span>Название</span><input type="text" class="text_pole" data-f="name" maxlength="40" placeholder="Например, Мой реф-лист" autocomplete="off" spellcheck="false"></label>
+            <label class="slay-cs-l"><span>Текст шаблона</span><textarea class="text_pole" data-f="idea" rows="7" placeholder="Вставь сюда свой текст"></textarea></label>
+            <div class="iig-fm-hint">Подстановки (нажми, чтобы вставить): <code data-ins="{who}">{who}</code> — кто выбран в кадре, <code data-ins="{loc}">{loc}</code> — выбранная локация. С ними шаблон подходит любому персонажу. Можно и без них.</div>
+            <label class="slay-cs-l"><span>Формат кадра</span><select class="text_pole" data-f="ar"><option value="">Не менять</option>${ratios.map(r => `<option value="${esc(r)}">${esc(r)}</option>`).join('')}</select></label>`;
+        const nameIn = wrap.querySelector('[data-f="name"]'), ideaIn = wrap.querySelector('[data-f="idea"]'), arIn = wrap.querySelector('[data-f="ar"]');
+        if (cur) { nameIn.value = cur.label || ''; ideaIn.value = cur.idea || ''; arIn.value = ratios.includes(cur.ar) ? cur.ar : ''; }
+        else ideaIn.value = preset;
+        wrap.addEventListener('click', (e) => {
+            const c = e.target.closest('[data-ins]'); if (!c) return;
+            e.preventDefault();
+            const a = ideaIn.selectionStart ?? ideaIn.value.length, b = ideaIn.selectionEnd ?? a;
+            ideaIn.value = ideaIn.value.slice(0, a) + c.dataset.ins + ideaIn.value.slice(b);
+            ideaIn.focus();
+            ideaIn.selectionStart = ideaIn.selectionEnd = a + c.dataset.ins.length;
+        });
+        const okd = await slayFormBox(wrap, {
+            ok: 'Сохранить',
+            validate: () => {
+                const nm = nameIn.value.trim();
+                if (!nm || !ideaIn.value.trim()) { toastr.warning('Нужны название и текст', 'Студия'); return false; }
+                if (list.some(x => x !== cur && String(x.label).toLowerCase() === nm.toLowerCase())) { toastr.warning('Шаблон с таким названием уже есть', 'Студия'); return false; }
+                return true;
+            },
+        });
+        if (!okd) return;
+        const data = { label: nameIn.value.trim(), idea: ideaIn.value.trim(), ar: arIn.value || '' };
+        if (cur) {
+            // The chosen one, its text still untouched in «Идея»: the new text replaces it.
+            const shown = String(_studio.lastFill || '');
+            const fresh = _studio.task === 'own:' + cur.id && shown && ideaEl.value.trimEnd().endsWith(shown);
+            Object.assign(cur, data);
+            if (fresh) putFill(slayStudioFill(opts));
+        } else {
+            const item = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...data };
+            list.push(item);
+            // The new template becomes the chosen one and goes into «Идея» as a
+            // click on it would. Saved from the idea: that text is the template
+            // now, so it is replaced, not pasted under itself.
+            _studio.task = 'own:' + item.id;
+            if (preset) _studio.lastFill = ideaEl.value.trimEnd();
+            if (data.ar && ratios.includes(data.ar)) _studio.ar = data.ar;
+            putFill(slayStudioFill(opts));
+        }
+        saveSettings();
+        toastr.success(cur ? 'Шаблон изменён' : 'Шаблон сохранён', 'Студия', { timeOut: 2000 });
+        drawLeft();
+    };
+    const delTpl = async (id) => {
+        const list = slayStudioOwnTasks();
+        const i = list.findIndex(x => x.id === id);
+        if (i < 0) return;
+        if (!await slayConfirm(`Удалить шаблон <b>${esc(list[i].label)}</b>?`)) return;
+        list.splice(i, 1);
+        saveSettings();
+        drawLeft();
+    };
+
     const drawLeft = () => {
         // Refs and places may have changed in the settings while the window was open.
         opts = slayStudioWhoOptions();
         keepText();
-        $z('tasks').innerHTML = Object.entries(SLAY_STUDIO_TASKS).map(([k, t]) => `<button type="button" class="slay-studio-chip${_studio.task === k ? ' on' : ''}" data-task="${k}">${esc(t.label)}</button>`).join('');
+        // A deleted template leaves the task on «Свободно».
+        const own = slayStudioOwnTasks();
+        const ownCur = own.find(x => 'own:' + x.id === _studio.task) || null;
+        if (String(_studio.task).startsWith('own:') && !ownCur) _studio.task = 'free';
+        $z('tasks').innerHTML = Object.entries(SLAY_STUDIO_TASKS).map(([k, t]) => `<button type="button" class="slay-studio-chip${_studio.task === k ? ' on' : ''}" data-task="${k}">${esc(t.label)}</button>`).join('')
+            + `<button type="button" class="slay-studio-chip mine${ownCur ? ' on' : ''}" data-act="tpl" aria-expanded="${tplOpen}"><i class="fa-regular fa-bookmark"></i> ${ownCur ? esc(ownCur.label) : 'Мои шаблоны'} <i class="fa-solid fa-chevron-${tplOpen ? 'up' : 'down'}"></i></button>`;
+        $z('tpl').hidden = !tplOpen;
+        $z('tpl').innerHTML = !tplOpen ? '' : (own.length
+            ? own.map(x => `<div class="slay-studio-tpl-it${ownCur === x ? ' on' : ''}" data-task="own:${esc(x.id)}"><div class="tx"><b>${esc(x.label)}</b><span>${esc(x.idea)}</span></div>${x.ar ? `<span class="ar">${esc(x.ar)}</span>` : ''}<button type="button" data-act="tpl-edit" data-id="${esc(x.id)}" title="Изменить"><i class="fa-solid fa-pen"></i></button><button type="button" data-act="tpl-del" data-id="${esc(x.id)}" title="Удалить"><i class="fa-solid fa-trash-can"></i></button></div>`).join('')
+            : '<div class="slay-studio-tpl-empty">Своих шаблонов пока нет. Напиши текст в «Идее» и нажми закладку над ней — или создай новый здесь.</div>')
+            + '<button type="button" class="slay-studio-tpl-new" data-act="tpl-new"><i class="fa-solid fa-plus"></i> Новый шаблон</button>';
         $z('who').innerHTML = opts.length
             ? opts.map(o => `<button type="button" class="slay-studio-chip${o.kind === 'loc' ? ' loc' : ''}${_studio.who.has(o.key) ? ' on' : ''}" data-who="${esc(o.key)}">${o.kind === 'loc' ? '📍 ' : ''}${esc(o.label)}</button>`).join('')
             : '<span class="slay-studio-note">Рефов нет — нарисуется только по тексту.</span>';
@@ -16691,15 +16867,23 @@ function openSlayStudio() {
         if (t.dataset.act === 'iundo') { ideaStep(-1); return; }
         if (t.dataset.act === 'iredo') { ideaStep(1); return; }
         if (t.dataset.act === 'iclear') { ideaSnap(); ideaEl.value = ''; _studio.lastFill = ''; keepText(); ideaSnap(); ideaEl.focus(); return; }
+        if (t.dataset.act === 'tpl') { tplOpen = !tplOpen; drawLeft(); return; }
+        if (t.dataset.act === 'tpl-new') { editTpl(null); return; }
+        if (t.dataset.act === 'tpl-save') { editTpl(null, ideaEl.value.trim()); return; }
+        if (t.dataset.act === 'tpl-edit') { editTpl(t.dataset.id); return; }
+        if (t.dataset.act === 'tpl-del') { delTpl(t.dataset.id); return; }
         if (t.dataset.task) {
             _studio.task = t.dataset.task;
-            const task = SLAY_STUDIO_TASKS[_studio.task];
-            const want = new Set();
-            for (const k of task.who) {
-                if (k === 'loc') { const l = opts.find(o => o.kind === 'loc'); if (l) want.add(l.key); }
-                else for (const o of opts) if (o.kind === k || (k === 'char' && o.member)) { want.add(o.key); if (k === 'char') break; }
+            const task = slayStudioTask(_studio.task);
+            if (task.own) tplOpen = false;
+            else {
+                const want = new Set();
+                for (const k of task.who) {
+                    if (k === 'loc') { const l = opts.find(o => o.kind === 'loc'); if (l) want.add(l.key); }
+                    else for (const o of opts) if (o.kind === k || (k === 'char' && o.member)) { want.add(o.key); if (k === 'char') break; }
+                }
+                _studio.who = want;
             }
-            _studio.who = want;
             if (task.ctx === 'last') { slayStudioCtxSel().last = true; saveSettings(); }
             if (task.ar && ratios.includes(task.ar)) { _studio.ar = task.ar; $z('ar').value = task.ar; }
             const filled = slayStudioFill(opts);
@@ -16998,10 +17182,10 @@ function initLightbox() {
                 <textarea class="text_pole iig-lb-text" rows="6">${esc(instrPrompt())}</textarea>
                 <div class="iig-lb-row"><button type="button" class="iig-lb-btn" data-act="reset">Вернуть как было</button><button type="button" class="iig-lb-go" data-act="prompt">↻ Перерисовать</button></div>`;
         } else {
-            const keys = [['char', '{{char}}'], ['user', '{{user}}'], ...[0, 1, 2, 3].map(i => [`npc-${i}`, `NPC ${i + 1}`]), ...[...Array(LOC_SLOTS).keys()].map(i => [`loc-${i}`, `Локация ${i + 1}`])];
+            const keys = slayRefSlotChoices();
             panel.innerHTML = `<div class="iig-lb-panel-t">В какой слот?</div>
                 <div class="iig-lb-panel-hint">Картинка сожмётся и встанет рефом. Имя в слоте останется прежним — проверь его.</div>
-                <div class="iig-lb-chips">${keys.map(([k, l]) => `<button type="button" class="iig-lb-chip" data-slot="${k}">${esc(l)}</button>`).join('')}</div>`;
+                <div class="iig-lb-chips">${keys.map(([k, l]) => `<button type="button" class="iig-lb-chip" data-slot="${k}" title="${esc(l)}">${esc(l)}</button>`).join('')}</div>`;
         }
         panel.hidden = false;
         fitPanel();
