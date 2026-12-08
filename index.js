@@ -26,7 +26,7 @@
  *              which is why this project carries the same licence
  *   hydall   — style gallery
  */
-const SLAY_VERSION = '5.2.0-exp.71';
+const SLAY_VERSION = '5.2.0-exp.73';
 // Where the last press started. A click on a window's dark backdrop closes the
 // window only if the press started there too: selecting text inside and letting
 // go outside must not close it.
@@ -11398,7 +11398,7 @@ function createSettingsUI() {
     const info = (hintId) => `<button type="button" class="iig-info-btn" data-hint="${hintId}" title="Подсказка" aria-expanded="false" aria-controls="${hintId}"><i class="fa-solid fa-circle-info"></i></button>`;
 
     const apiBody = `
-                        <div class="flex-row"><label>Профиль</label><div class="flex1" style="display:flex;gap:6px;min-width:0;"><select id="slay_conn_profile" class="flex1" style="min-width:0;"><option value="">— профили подключений —</option></select><div id="slay_conn_profile_save" class="menu_button" title="Сохранить текущее подключение как профиль"><i class="fa-solid fa-floppy-disk"></i></div><div id="slay_conn_profile_delete" class="menu_button" title="Удалить выбранный профиль"><i class="fa-solid fa-trash-can"></i></div></div></div>
+                        <div class="flex-row slay-cp-line"><label>Профиль</label><div class="flex1 slay-cp-ctl" style="display:flex;gap:6px;min-width:0;"><select id="slay_conn_profile" class="flex1" style="min-width:0;"><option value="">— профили подключений —</option></select><div id="slay_conn_profile_save" class="menu_button" title="Сохранить текущее подключение как профиль"><i class="fa-solid fa-floppy-disk"></i></div><div id="slay_conn_profile_manage" class="menu_button" title="Профили: порядок, имена, удаление"><i class="fa-solid fa-list-ol"></i></div></div></div>
                         <div class="flex-row"><label>Тип API</label><select id="slay_api_type" class="flex1"><option value="openai" ${settings.apiType === 'openai' ? 'selected' : ''}>OpenAI-compatible</option><option value="gemini" ${settings.apiType === 'gemini' ? 'selected' : ''}>Gemini-compatible</option><option value="novelai" ${settings.apiType === 'novelai' ? 'selected' : ''}>NovelAI Diffusion</option><option value="naistera" ${settings.apiType === 'naistera' ? 'selected' : ''}>Naistera</option><option value="custom" ${settings.apiType === 'custom' ? 'selected' : ''}>Custom (свой URL)</option></select></div>
                         <div class="flex-row ${settings.apiType === 'custom' ? '' : 'iig-hidden'}" id="slay_custom_format_row"><label>Формат запроса</label><select id="slay_custom_body_format" class="flex1"><option value="chat" ${(settings.customBodyFormat || 'chat') === 'chat' ? 'selected' : ''}>chat/completions (мультимодальный)</option><option value="images" ${settings.customBodyFormat === 'images' ? 'selected' : ''}>images/generations (DALL-E style)</option><option value="edits" ${settings.customBodyFormat === 'edits' ? 'selected' : ''}>images/edits (GPT, с рефами)</option></select>${info('slay_custom_hint')}</div>
                         <p class="hint iig-hint-long iig-hidden" id="slay_custom_hint">Custom: в Endpoint вставь <b>полный URL</b> конечной точки (например <i>https://api.xxx/ai/openai/image</i>) — расширение ничего не дописывает. Формат «images/generations» не поддерживает референсы (картинки-рефы не отправляются). Формат «images/edits» (GPT) отправляет рефы файлами — нужен хотя бы один реф, модель обязательна (например gpt-image-1).</p>
@@ -14764,18 +14764,146 @@ function bindSettingsEvents() {
         renderConnProfiles(name);
         toastr.success(`Профиль «${name}» сохранён`, 'SLAY Images', { timeOut: 2000 });
     });
-    document.getElementById('slay_conn_profile_delete')?.addEventListener('click', async () => {
-        // Pick from a list, not from the <select>: choosing there APPLIES the
-        // profile, so «удалить» used to overwrite the live connection first.
-        const profiles = getConnProfiles();
-        if (profiles.length === 0) { toastr.info('Профилей пока нет', 'SLAY Images', { timeOut: 2000 }); return; }
-        const name = await slayChoose('Удалить профиль', 'Какой профиль удалить? Текущее подключение не изменится.', profiles.map(p => ({ key: p.name, label: p.name, danger: true })));
-        if (!name) return;
-        if (!(await slayConfirm(`Удалить профиль «${name}»?`))) return;
-        settings.connectionProfiles = profiles.filter(x => x.name !== name);
-        saveSettings();
-        renderConnProfiles();
-        toastr.info(`Профиль «${name}» удалён`, 'SLAY Images', { timeOut: 2000 });
+    // «Naistera · Nano Banana 2.1» under a name, so two similar names are told
+    // apart. Never the key or the address.
+    const connProfileSub = (p) => {
+        const type = { openai: 'OpenAI', gemini: 'Gemini', naistera: 'Naistera', custom: 'Custom', novelai: 'NovelAI' }[p.apiType || 'openai'] || String(p.apiType || '');
+        let model = '';
+        try { model = p.apiType === 'novelai' ? novelModelLabel(getEffectiveNovelModel(p)) : p.apiType === 'naistera' ? naisteraModelLabel(p.naisteraModel) : String(p.model || ''); } catch (_) { }
+        return model ? `${type} · ${model}` : type;
+    };
+    // Order, names and deleting in one window. Nothing here touches the live
+    // connection: a profile is applied only by choosing it in the list.
+    document.getElementById('slay_conn_profile_manage')?.addEventListener('click', () => {
+        if (document.querySelector('.slay-cp-ov')) return;
+        const sel = document.getElementById('slay_conn_profile');
+        let selName = sel?.value || '';
+        let busy = false;
+        const ov = document.createElement('div');
+        ov.className = 'slay-choose-ov slay-cp-ov';
+        ov.innerHTML = `
+            <div class="slay-choose-box slay-cp-box">
+                <div class="slay-choose-t">Профили подключений</div>
+                <div class="slay-choose-x">Порядок и имена. Текущее подключение не изменится.</div>
+                <div class="slay-cp-list"></div>
+                <div class="slay-choose-btns"><button type="button" class="slay-choose-b primary slay-cp-done">Готово</button></div>
+            </div>`;
+        const listEl = ov.querySelector('.slay-cp-list');
+        const changed = () => { saveSettings(); renderConnProfiles(selName); };
+        const draw = (flash = -1) => {
+            const profiles = getConnProfiles();
+            if (!profiles.length) { listEl.innerHTML = '<div class="slay-cp-empty">Профилей пока нет. Сохраните подключение кнопкой <i class="fa-solid fa-floppy-disk"></i>.</div>'; return; }
+            listEl.innerHTML = profiles.map((p, i) => `
+                <div class="slay-cp-row${i === flash ? ' moved' : ''}" data-i="${i}">
+                    <div class="slay-cp-arr">
+                        <button type="button" class="slay-cp-up" title="Выше"${i === 0 ? ' disabled' : ''}><i class="fa-solid fa-chevron-up"></i></button>
+                        <button type="button" class="slay-cp-dn" title="Ниже"${i === profiles.length - 1 ? ' disabled' : ''}><i class="fa-solid fa-chevron-down"></i></button>
+                    </div>
+                    <div class="slay-cp-nm">
+                        <input type="text" class="slay-cp-in" value="${sanitizeForHtml(p.name)}" spellcheck="false" autocomplete="off" enterkeyhint="done" aria-label="Имя профиля">
+                        <div class="slay-cp-sub" data-sub="${sanitizeForHtml(connProfileSub(p))}">${sanitizeForHtml(connProfileSub(p))}</div>
+                    </div>
+                    <button type="button" class="slay-cp-del" title="Удалить"><i class="fa-solid fa-trash-can"></i></button>
+                </div>`).join('');
+            listEl.querySelectorAll('.slay-cp-row').forEach((row, i) => { row._slayProfile = profiles[i]; });
+            if (flash >= 0) setTimeout(() => listEl.querySelector('.moved')?.classList.remove('moved'), 450);
+        };
+        const rowOf = (el) => el.closest('.slay-cp-row')?._slayProfile || null;
+        const mark = (inp, err) => {
+            inp.classList.toggle('bad', !!err);
+            const sub = inp.parentElement?.querySelector('.slay-cp-sub');
+            if (!sub) return;
+            sub.classList.toggle('err', !!err);
+            sub.textContent = err || sub.dataset.sub;
+        };
+        const problem = (p, v) => !v ? 'Имя не может быть пустым' : getConnProfiles().some(q => q !== p && q.name === v) ? 'Такое имя уже есть' : '';
+        // Saved when the field is left or Enter is pressed; a taken or empty
+        // name goes back to the old one, so one profile never overwrites another.
+        const commit = (inp) => {
+            const p = rowOf(inp);
+            if (!p) return;
+            const v = inp.value.trim();
+            if (v === p.name || problem(p, v)) { inp.value = p.name; mark(inp, ''); return; }
+            const old = p.name;
+            p.name = v;
+            inp.value = v;
+            if (selName === old) selName = v;
+            changed();
+        };
+        listEl.addEventListener('input', (e) => {
+            const inp = e.target.closest('.slay-cp-in');
+            if (inp) mark(inp, problem(rowOf(inp), inp.value.trim()));
+        });
+        listEl.addEventListener('focusout', (e) => { const inp = e.target.closest('.slay-cp-in'); if (inp) commit(inp); });
+        listEl.addEventListener('keydown', (e) => {
+            const inp = e.target.closest('.slay-cp-in');
+            if (inp && e.key === 'Enter') { e.preventDefault(); inp.blur(); }
+        });
+        listEl.addEventListener('click', async (e) => {
+            const btn = e.target.closest('button');
+            if (!btn || btn.disabled || busy) return;
+            // A phone keeps the name field active while a button is tapped: the
+            // typed name is saved first, or the redraw below would drop it.
+            const a = document.activeElement;
+            if (a?.classList?.contains('slay-cp-in') && ov.contains(a)) commit(a);
+            const list = getConnProfiles();
+            const i = list.indexOf(rowOf(btn));
+            if (i < 0) return;
+            if (btn.classList.contains('slay-cp-up') || btn.classList.contains('slay-cp-dn')) {
+                const j = btn.classList.contains('slay-cp-up') ? i - 1 : i + 1;
+                if (j < 0 || j >= list.length) return;
+                [list[i], list[j]] = [list[j], list[i]];
+                changed();
+                draw(j);
+                // Keep the same arrow under the finger for the next press.
+                const again = listEl.querySelector(`.slay-cp-row[data-i="${j}"] .${btn.classList.contains('slay-cp-up') ? 'slay-cp-up' : 'slay-cp-dn'}`);
+                if (again && !again.disabled && !matchMedia('(pointer: coarse)').matches) again.focus({ preventScroll: true });
+                return;
+            }
+            if (btn.classList.contains('slay-cp-del')) {
+                const p = list[i];
+                if (!p) return;
+                busy = true;
+                const ok = await slayConfirm(`Удалить профиль «${sanitizeForHtml(p.name)}»?<br>Текущее подключение не изменится.`);
+                busy = false;
+                if (!ok) return;
+                const k = list.indexOf(p);
+                if (k >= 0) list.splice(k, 1);
+                if (selName === p.name) selName = '';
+                changed();
+                draw();
+                toastr.info(`Профиль «${p.name}» удалён`, 'SLAY Images', { timeOut: 2000 });
+            }
+        });
+        const close = () => {
+            const a = document.activeElement;
+            if (a && ov.contains(a)) a.blur();
+            ov.remove();
+            document.removeEventListener('keydown', onKey, true);
+        };
+        const onKey = (e) => {
+            if (e.key !== 'Escape' || busy) return;
+            e.stopPropagation();
+            e.preventDefault();
+            const a = document.activeElement;
+            // Esc in a name: the old name back, the window stays.
+            if (a?.classList?.contains('slay-cp-in') && ov.contains(a)) { const p = rowOf(a); if (p) a.value = p.name; mark(a, ''); a.blur(); return; }
+            close();
+        };
+        document.addEventListener('keydown', onKey, true);
+        // Same isolation as slayChoose: these presses must not reach the
+        // document handlers that close the settings drawer and the popups.
+        for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click', 'touchstart', 'touchend']) {
+            ov.addEventListener(type, (e) => {
+                if (type === 'click') {
+                    if (e.target.closest('.slay-cp-done')) close();
+                    else if (slayBackdropClick(e, ov)) close();
+                }
+                e.stopPropagation();
+            });
+        }
+        draw();
+        document.body.appendChild(ov);
     });
 
     document.getElementById('slay_api_type')?.addEventListener('change', (e) => {

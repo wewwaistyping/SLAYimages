@@ -4485,3 +4485,45 @@ button.slay-card-look { cursor: pointer; }
 /* Подписи слотов: «NPC 2 (Анна)» — длинное имя обрезается, целиком в подсказке. */
 .iig-assign-buttons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .iig-assign-btn, .iig-look-chip, .iig-lb-chip { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ==================== Профили подключений: порядок и имена ==================== */
+.slay-cp-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.slay-cp-row { display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 10px; background: rgba(255, 255, 255, 0.035); border: 1px solid rgba(255, 255, 255, 0.07); transition: background 0.25s, border-color 0.25s; }
+.slay-cp-row.moved { background: color-mix(in srgb, var(--slay-pink) 12%, transparent); border-color: color-mix(in srgb, var(--slay-pink) 40%, transparent); }
+.slay-cp-arr { display: flex; flex-direction: column; gap: 3px; flex: none; }
+.slay-cp-arr button { width: 36px; height: 24px; margin: 0; padding: 0; display: grid; place-items: center; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.06); color: inherit; font-size: 11px; cursor: pointer; }
+.slay-cp-arr button:disabled { opacity: 0.2; cursor: default; }
+.slay-cp-arr button:not(:disabled):active { background: color-mix(in srgb, var(--slay-pink) 20%, transparent); }
+.slay-cp-nm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.slay-cp-in { width: 100%; min-width: 0; height: 34px; margin: 0; box-sizing: border-box; background: rgba(0, 0, 0, 0.3); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 7px; color: inherit; font: inherit; font-size: 13.5px; padding: 0 9px; }
+.slay-cp-in:focus { outline: none; border-color: var(--slay-pink); }
+.slay-cp-in.bad { border-color: #ef4444; background: rgba(220, 38, 38, 0.1); }
+.slay-cp-sub { font-size: 11px; opacity: 0.55; padding-left: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slay-cp-sub.err { color: #f87171; opacity: 1; }
+.slay-cp-del { width: 36px; height: 36px; flex: none; margin: 0; padding: 0; display: grid; place-items: center; border-radius: 8px; border: 1px solid rgba(220, 38, 38, 0.45); background: rgba(220, 38, 38, 0.12); color: #f87171; cursor: pointer; font-size: 14px; }
+@media (hover: hover) {
+    .slay-cp-arr button:not(:disabled):hover { border-color: var(--slay-pink); color: var(--slay-pink); }
+    .slay-cp-del:hover { border-color: #f87171; background: rgba(220, 38, 38, 0.24); }
+}
+.slay-cp-empty { text-align: center; opacity: 0.6; font-size: 12.5px; padding: 16px 0; }
+/* Пальцем: кнопки крупнее, а 16px в поле не даёт iPhone приближать страницу. */
+@media (pointer: coarse) {
+    .slay-cp-arr button { width: 40px; height: 30px; font-size: 12px; }
+    .slay-cp-in { font-size: 16px; height: 38px; }
+    .slay-cp-del { width: 42px; height: 42px; }
+}
+
+/* Строка «Профиль»: название в списке в одну строку, на телефоне кнопки под палец. */
+.iig-settings #slay_conn_profile { white-space: nowrap !important; text-overflow: ellipsis; }
+/* Не по ширине экрана, а по месту: когда рядом с подписью списку тесно (телефон,
+   узкая колонка настроек), он уходит под неё и занимает всю ширину. */
+.iig-settings .flex-row.slay-cp-line { display: flex; flex-wrap: wrap; align-items: center; }
+.iig-settings .flex-row.slay-cp-line > label { flex: 0 1 170px; }
+.iig-settings .flex-row.slay-cp-line > .slay-cp-ctl { flex: 1 1 220px; }
+@media (max-width: 600px), (pointer: coarse) {
+    .slay-cp-ctl > .menu_button { flex: none; width: 40px; height: 40px; margin: 0; padding: 0; }
+    .slay-cp-ctl > select { min-height: 40px; }
+}
+@media (pointer: coarse) {
+    .iig-settings .iig-key-toggle, .iig-settings .iig-refresh-btn { min-width: 40px; min-height: 40px; }
+}
