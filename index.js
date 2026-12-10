@@ -26,7 +26,7 @@
  *              which is why this project carries the same licence
  *   hydall   — style gallery
  */
-const SLAY_VERSION = '5.2.0-exp.73';
+const SLAY_VERSION = '5.2.0-exp.79';
 // Where the last press started. A click on a window's dark backdrop closes the
 // window only if the press started there too: selecting text inside and letting
 // go outside must not close it.
@@ -4159,6 +4159,172 @@ function getCurrentCharacterRefs() {
 }
 function getCurrentCharacterNpcs() { return getCurrentCharacterRefs().npcReferences; }
 
+// ── Ref packs: named sets of every slot of one character ──
+// The slots on screen ARE the picked pack: it carries `on` and no copy of its
+// own, the other packs keep their slots in `refs`. Picking a pack moves slots
+// in and out, so an edit always lands in the pack that is picked. Pictures on
+// disk are shared between packs and never deleted from here.
+const REF_PACK_KEYS = ['charRef', 'userRef', 'npcReferences', 'locReferences'];
+// Packs belong to one character: not shown in a group or with no character.
+function slayRefPacksOn() {
+    try { return !SillyTavern.getContext().groupId && !!getActiveCharacterName(); } catch (_) { return false; }
+}
+function slayRefPackFilled(r) {
+    const has = (x) => !!(x && (x.imagePath || x.imageBase64 || x.imageData));
+    return (has(r?.charRef) ? 1 : 0) + (has(r?.userRef) ? 1 : 0) + (Array.isArray(r?.npcReferences) ? r.npcReferences.slice(0, 4).filter(has).length : 0);
+}
+function slayRefPackLocs(r) {
+    return Array.isArray(r?.locReferences) ? r.locReferences.filter(slayLocUsable).length : 0;
+}
+// Anything in the slots worth asking about before it is replaced. The names of
+// the two main slots fill in by themselves and do not count.
+function slayRefPackHasAny(r) {
+    return slayRefPackFilled(r) > 0 || slayRefPackLocs(r) > 0
+        || (Array.isArray(r?.npcReferences) && r.npcReferences.some(n => n && String(n.name || '').trim()));
+}
+function slayRefPackSub(pack, store) {
+    const r = pack.on ? store : (pack.refs || {});
+    return `${slayRefPackFilled(r)} из 6 слотов · локаций: ${slayRefPackLocs(r)}${pack.on ? ' · выбран' : ''}`;
+}
+function slayRefPackPick(store, pack) {
+    const packs = Array.isArray(store.packs) ? store.packs : [];
+    if (!pack || pack.on || !packs.includes(pack)) return false;
+    const cur = packs.find(p => p.on);
+    if (cur) { cur.refs = {}; for (const k of REF_PACK_KEYS) cur.refs[k] = store[k]; }
+    for (const p of packs) delete p.on;
+    const next = pack.refs && typeof pack.refs === 'object' ? pack.refs : {};
+    const blank = EMPTY_REFS();
+    for (const k of REF_PACK_KEYS) store[k] = next[k] || blank[k];
+    delete pack.refs;
+    pack.on = true;
+    return true;
+}
+// 💾: the slots as they are become a new pack, and it is the picked one. The
+// pack picked before keeps its own copy.
+async function slayRefPackSaveNew() {
+    if (!slayRefPacksOn()) return;
+    const store = getCurrentCharacterRefs();
+    const taken = (v) => (Array.isArray(store.packs) ? store.packs : []).some(p => p.name === v);
+    let n = (Array.isArray(store.packs) ? store.packs.length : 0) + 1;
+    while (taken(`Набор ${n}`)) n++;
+    let value = `Набор ${n}`, note = 'В набор попадут все слоты как есть: лица, NPC и локации. Он сразу станет выбранным.';
+    let name = '';
+    for (;;) {
+        const raw = await slayAskText('Новый набор рефов', note, { line: true, value, ok: 'Сохранить' });
+        if (raw === null) return;
+        name = raw.trim();
+        if (name && !taken(name)) break;
+        value = name;
+        note = name ? `Набор «${name}» уже есть — нужно другое имя.` : 'Имя не может быть пустым.';
+    }
+    // The chat may have changed while the box was open.
+    if (!slayRefPacksOn() || getCurrentCharacterRefs() !== store) return;
+    if (!Array.isArray(store.packs)) store.packs = [];
+    const cur = store.packs.find(p => p.on);
+    if (cur) {
+        const copy = {};
+        for (const k of REF_PACK_KEYS) copy[k] = store[k];
+        cur.refs = JSON.parse(JSON.stringify(copy));
+    }
+    for (const p of store.packs) delete p.on;
+    store.packs.push({ name, on: true });
+    saveSettings();
+    slayRenderRefPackRow();
+    toastr.success(`Набор «${name}» сохранён и выбран`, 'SLAY Images', { timeOut: 2200 });
+}
+async function slayRefPackChosen(sel) {
+    if (!slayRefPacksOn()) return;
+    const store = getCurrentCharacterRefs();
+    const packs = Array.isArray(store.packs) ? store.packs : [];
+    const pack = packs[Number(sel.value)];
+    if (!pack || pack.on) { slayRenderRefPackRow(); return; }
+    // Slots that belong to no pack would simply vanish: ask first.
+    if (!packs.some(p => p.on) && slayRefPackHasAny(store)) {
+        const k = await slayChoose('Слоты без набора',
+            `Сейчас слоты не привязаны к набору. Набор «${pack.name}» встанет на их место, и то, что в слотах сейчас, из них пропадёт (сами картинки не удаляются).@BR@Чтобы их сохранить — «Отмена» и кнопка сохранения рядом со списком.`,
+            [{ key: 'y', label: 'Заменить', primary: true }], { confirm: true });
+        if (k !== 'y' || !slayRefPacksOn() || getCurrentCharacterRefs() !== store) { slayRenderRefPackRow(); return; }
+    }
+    if (!slayRefPackPick(store, pack)) { slayRenderRefPackRow(); return; }
+    getCurrentCharacterRefs();   // pads the lists of an older pack
+    saveSettings();
+    renderRefSlots();
+    const grid = document.querySelector('.iig-refs-grid');
+    if (grid) {
+        grid.classList.remove('slay-rp-flash');
+        void grid.offsetWidth;
+        grid.classList.add('slay-rp-flash');
+        setTimeout(() => grid.classList.remove('slay-rp-flash'), 700);
+    }
+    toastr.info(`Набор «${pack.name}»`, 'SLAY Images', { timeOut: 1500 });
+}
+function slayRefPackManage() {
+    if (!slayRefPacksOn()) return;
+    const store = getCurrentCharacterRefs();
+    if (!Array.isArray(store.packs)) store.packs = [];
+    slayListWindow({
+        title: 'Наборы рефов',
+        note: 'Порядок и имена. Удаление набора не трогает сами картинки.',
+        label: 'Имя набора',
+        empty: 'Наборов пока нет. Сохраните слоты кнопкой <i class="fa-solid fa-floppy-disk"></i>.',
+        items: () => store.packs,
+        sub: (p) => slayRefPackSub(p, store),
+        changed: () => { saveSettings(); slayRenderRefPackRow(); },
+        delText: (p) => `Удалить набор «${sanitizeForHtml(p.name)}»?<br>${p.on ? 'Он сейчас выбран: слоты останутся как есть, но уже без набора. ' : ''}Картинки не удаляются.`,
+        gone: (p) => `Набор «${p.name}» удалён`,
+    });
+}
+// The row above the slots: the list of packs, 💾 and the window button.
+function slayRenderRefPackRow() {
+    const row = document.getElementById('slay_ref_pack_row');
+    const sel = document.getElementById('slay_ref_pack');
+    const hint = document.getElementById('slay_ref_pack_hint');
+    if (!row || !sel) return;
+    if (!row.dataset.bound) {
+        row.dataset.bound = '1';
+        sel.addEventListener('change', () => { slayRefPackChosen(sel); });
+        document.getElementById('slay_ref_pack_save')?.addEventListener('click', () => { slayRefPackSaveNew(); });
+        document.getElementById('slay_ref_pack_manage')?.addEventListener('click', () => { slayRefPackManage(); });
+    }
+    const on = slayRefPacksOn();
+    row.style.display = on ? '' : 'none';
+    if (hint) hint.style.display = on ? '' : 'none';
+    if (!on) return;
+    const store = getCurrentCharacterRefs();
+    const packs = Array.isArray(store.packs) ? store.packs : [];
+    const cur = packs.find(p => p.on) || null;
+    // Rebuilt only when the list changed: this runs after every settings save,
+    // and a rebuild closes the list while it is open.
+    const sig = JSON.stringify([packs.indexOf(cur), packs.map(p => p.name)]);
+    if (sel.dataset.sig !== sig) {
+        sel.dataset.sig = sig;
+        sel.innerHTML = '';
+        if (!cur) {
+            const o = document.createElement('option');
+            o.value = '';
+            o.textContent = packs.length ? '— без набора —' : '— наборов пока нет —';
+            o.disabled = true;
+            o.selected = true;
+            sel.appendChild(o);
+        }
+        packs.forEach((p, i) => {
+            const o = document.createElement('option');
+            o.value = String(i);
+            o.textContent = p.name;
+            o.selected = p === cur;
+            sel.appendChild(o);
+        });
+    } else sel.value = cur ? String(packs.indexOf(cur)) : '';   // a cancelled pick goes back
+    sel.disabled = !packs.length;
+    if (hint) {
+        const disk = '<i class="fa-solid fa-floppy-disk"></i>';
+        const html = cur ? `Правки в слотах сами записываются в «${sanitizeForHtml(cur.name)}».`
+            : packs.length ? `Слоты не привязаны к набору. ${disk} сохранит их как новый.`
+                : `${disk} сохранит все слоты (лица, NPC, локации) как набор — потом между наборами можно переключаться.`;
+        if (hint.dataset.html !== html) { hint.dataset.html = html; hint.innerHTML = html; }
+    }
+}
+
 // Name of the group member who wrote this message; '' outside groups, for the
 // user's own posts, or when the message is gone. '' = take the old path.
 function slayGroupAuthor(messageId) {
@@ -4829,6 +4995,15 @@ function slayCountPathUses(path) {
                     if (refs.userRef && refs.userRef.imagePath === path) n++;
                     for (const npc of (refs.npcReferences || [])) if (npc && npc.imagePath === path) n++;
                     for (const loc of (refs.locReferences || [])) if (loc && loc.imagePath === path) n++;
+                    // Ref packs that are not the picked one
+                    for (const pk of (Array.isArray(refs.packs) ? refs.packs : [])) {
+                        const r = pk && pk.refs;
+                        if (!r) continue;
+                        if (r.charRef && r.charRef.imagePath === path) n++;
+                        if (r.userRef && r.userRef.imagePath === path) n++;
+                        for (const npc of (r.npcReferences || [])) if (npc && npc.imagePath === path) n++;
+                        for (const loc of (r.locReferences || [])) if (loc && loc.imagePath === path) n++;
+                    }
                 }
             }
             // Group chats: one user face per group
@@ -7025,6 +7200,137 @@ function slayChoose(title, text, options, o = {}) {
     });
 }
 
+// One window for an ordered list of named things: arrows, the name edited in
+// place, delete. o.items() → the live array; o.sub(item) → the grey line under
+// a name; o.changed() after every change; o.delText(item) → the question
+// (HTML); o.gone(item) → the toast after a delete.
+function slayListWindow(o) {
+    if (document.querySelector('.slay-cp-ov')) return;
+    const esc = sanitizeForHtml;
+    let busy = false;
+    const ov = document.createElement('div');
+    ov.className = 'slay-choose-ov slay-cp-ov';
+    ov.innerHTML = `
+        <div class="slay-choose-box slay-cp-box">
+            <div class="slay-choose-t">${esc(o.title)}</div>
+            <div class="slay-choose-x">${esc(o.note || '')}</div>
+            <div class="slay-cp-list"></div>
+            <div class="slay-choose-btns"><button type="button" class="slay-choose-b primary slay-cp-done">Готово</button></div>
+        </div>`;
+    const listEl = ov.querySelector('.slay-cp-list');
+    const draw = (flash = -1) => {
+        const items = o.items();
+        if (!items.length) { listEl.innerHTML = `<div class="slay-cp-empty">${o.empty || ''}</div>`; return; }
+        listEl.innerHTML = items.map((p, i) => `
+            <div class="slay-cp-row${i === flash ? ' moved' : ''}" data-i="${i}">
+                <div class="slay-cp-arr">
+                    <button type="button" class="slay-cp-up" title="Выше"${i === 0 ? ' disabled' : ''}><i class="fa-solid fa-chevron-up"></i></button>
+                    <button type="button" class="slay-cp-dn" title="Ниже"${i === items.length - 1 ? ' disabled' : ''}><i class="fa-solid fa-chevron-down"></i></button>
+                </div>
+                <div class="slay-cp-nm">
+                    <input type="text" class="slay-cp-in" value="${esc(p.name)}" spellcheck="false" autocomplete="off" enterkeyhint="done" aria-label="${esc(o.label || 'Имя')}">
+                    <div class="slay-cp-sub" data-sub="${esc(o.sub(p))}">${esc(o.sub(p))}</div>
+                </div>
+                <button type="button" class="slay-cp-del" title="Удалить"><i class="fa-solid fa-trash-can"></i></button>
+            </div>`).join('');
+        listEl.querySelectorAll('.slay-cp-row').forEach((row, i) => { row._slayItem = items[i]; });
+        if (flash >= 0) setTimeout(() => listEl.querySelector('.moved')?.classList.remove('moved'), 450);
+    };
+    const rowOf = (el) => el.closest('.slay-cp-row')?._slayItem || null;
+    const mark = (inp, err) => {
+        inp.classList.toggle('bad', !!err);
+        const sub = inp.parentElement?.querySelector('.slay-cp-sub');
+        if (!sub) return;
+        sub.classList.toggle('err', !!err);
+        sub.textContent = err || sub.dataset.sub;
+    };
+    const problem = (p, v) => !v ? 'Имя не может быть пустым' : o.items().some(q => q !== p && q.name === v) ? 'Такое имя уже есть' : '';
+    // Saved when the field is left or Enter is pressed; a taken or empty name
+    // goes back to the old one.
+    const commit = (inp) => {
+        const p = rowOf(inp);
+        if (!p) return;
+        const v = inp.value.trim();
+        if (v === p.name || problem(p, v)) { inp.value = p.name; mark(inp, ''); return; }
+        p.name = v;
+        inp.value = v;
+        o.changed();
+    };
+    listEl.addEventListener('input', (e) => {
+        const inp = e.target.closest('.slay-cp-in');
+        if (inp) mark(inp, problem(rowOf(inp), inp.value.trim()));
+    });
+    listEl.addEventListener('focusout', (e) => { const inp = e.target.closest('.slay-cp-in'); if (inp) commit(inp); });
+    listEl.addEventListener('keydown', (e) => {
+        const inp = e.target.closest('.slay-cp-in');
+        if (inp && e.key === 'Enter') { e.preventDefault(); inp.blur(); }
+    });
+    listEl.addEventListener('click', async (e) => {
+        const btn = e.target.closest('button');
+        if (!btn || btn.disabled || busy) return;
+        // A phone keeps the name field active while a button is tapped: the
+        // typed name is saved first, or the redraw below would drop it.
+        const a = document.activeElement;
+        if (a?.classList?.contains('slay-cp-in') && ov.contains(a)) commit(a);
+        const list = o.items();
+        const i = list.indexOf(rowOf(btn));
+        if (i < 0) return;
+        if (btn.classList.contains('slay-cp-up') || btn.classList.contains('slay-cp-dn')) {
+            const up = btn.classList.contains('slay-cp-up');
+            const j = up ? i - 1 : i + 1;
+            if (j < 0 || j >= list.length) return;
+            [list[i], list[j]] = [list[j], list[i]];
+            o.changed();
+            draw(j);
+            // Keep the same arrow under the finger for the next press.
+            const again = listEl.querySelector(`.slay-cp-row[data-i="${j}"] .${up ? 'slay-cp-up' : 'slay-cp-dn'}`);
+            if (again && !again.disabled && !matchMedia('(pointer: coarse)').matches) again.focus({ preventScroll: true });
+            return;
+        }
+        if (btn.classList.contains('slay-cp-del')) {
+            const p = list[i];
+            busy = true;
+            const ok = await slayConfirm(o.delText(p));
+            busy = false;
+            if (!ok) return;
+            const k = o.items().indexOf(p);
+            if (k >= 0) o.items().splice(k, 1);
+            o.changed();
+            draw();
+            toastr.info(o.gone(p), 'SLAY Images', { timeOut: 2000 });
+        }
+    });
+    const close = () => {
+        const a = document.activeElement;
+        if (a && ov.contains(a)) a.blur();
+        ov.remove();
+        document.removeEventListener('keydown', onKey, true);
+    };
+    const onKey = (e) => {
+        if (e.key !== 'Escape' || busy) return;
+        e.stopPropagation();
+        e.preventDefault();
+        const a = document.activeElement;
+        // Esc in a name: the old name back, the window stays.
+        if (a?.classList?.contains('slay-cp-in') && ov.contains(a)) { const p = rowOf(a); if (p) a.value = p.name; mark(a, ''); a.blur(); return; }
+        close();
+    };
+    document.addEventListener('keydown', onKey, true);
+    // Same isolation as slayChoose: these presses must not reach the document
+    // handlers that close the settings drawer and the popups.
+    for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click', 'touchstart', 'touchend']) {
+        ov.addEventListener(type, (e) => {
+            if (type === 'click') {
+                if (e.target.closest('.slay-cp-done')) close();
+                else if (slayBackdropClick(e, ov)) close();
+            }
+            e.stopPropagation();
+        });
+    }
+    draw();
+    document.body.appendChild(ov);
+}
+
 // «Ничьи картинки»: every unused file as a small preview, grouped by month,
 // all ticked. Tap = keep/delete, long press (right click on PC) = big view.
 // Previews load only when scrolled into view — 350 pictures at once would
@@ -7175,10 +7481,13 @@ function slayThumb(path, wanted = () => true, px = 240) {
 }
 
 // The big view (zoom, download, share) for a picture that is not in the chat.
-function slayLightboxOpen(src) {
+// list: the pictures to flip through (src is one of them), in screen order.
+function slayLightboxOpen(src, list) {
     const lb = document.getElementById('slay_lightbox');
     if (!lb || !src) return false;
     lb._chatImg = null;
+    const at = Array.isArray(list) ? list.indexOf(src) : -1;
+    lb._gallery = at >= 0 && list.length > 1 ? { list: list.slice(), i: at } : null;
     lb.querySelector('.iig-lightbox-img').src = src;
     lb.querySelector('.iig-lightbox-caption').textContent = '';
     lb.classList.add('open');
@@ -11008,10 +11317,11 @@ function renderRefSlots() {
         const thumb = slot?.querySelector('.iig-ref-thumb');
         const wrap = slot?.querySelector('.iig-ref-thumb-wrap');
         if (!thumb) return;
-        if (ref?.imagePath) thumb.src = ref.imagePath;
-        else if (ref?.imageBase64) thumb.src = 'data:image/jpeg;base64,' + ref.imageBase64;
-        else if (ref?.imageData) thumb.src = 'data:image/jpeg;base64,' + ref.imageData;
-        else thumb.src = '';
+        const src = ref?.imagePath ? ref.imagePath
+            : ref?.imageBase64 ? 'data:image/jpeg;base64,' + ref.imageBase64
+                : ref?.imageData ? 'data:image/jpeg;base64,' + ref.imageData : '';
+        // Setting the same address again makes the browser load the picture anew.
+        if (thumb.getAttribute('src') !== src) thumb.src = src;
         if (wrap) wrap.classList.toggle('has-image', !!(ref?.imagePath || ref?.imageBase64 || ref?.imageData));
     };
     // Don't clobber a name input that the user is currently typing in.
@@ -11056,6 +11366,7 @@ function renderRefSlots() {
         slot.classList.toggle('slay-loc-text-only', slayLocUsable(locs[i]) && !slayLocHasImage(locs[i]));
         slot.classList.toggle('slay-loc-here-on', !!locs[i] && locs[i] === slayHereLocation(locs));
     }
+    slayRenderRefPackRow();
     slayRenderHereRow();
     slayUpdateLocationPrompt();
     updateSectionStatusesSoon();
@@ -11320,17 +11631,19 @@ function updateSectionStatuses() {
     }
     // Рефы: «2 из 6 слотов · 47 сохранённых»
     {
-        let n = 0;
+        let n = 0, pack = '';
         try {
             const r = getCurrentCharacterRefs();
             const has = (x) => !!(x && (x.imagePath || x.imageBase64 || x.imageData));
             if (has(r.charRef)) n++;
             if (has(r.userRef)) n++;
             for (let i = 0; i < 4; i++) if (has(r.npcReferences?.[i])) n++;
+            const cur = slayRefPacksOn() && Array.isArray(r.packs) ? r.packs.find(p => p.on) : null;
+            if (cur) pack = ` · набор «${cur.name}»`;
         } catch (e) { /* no chat yet */ }
         let k = 0;
         try { k = getSavedChars().length; } catch (e) { /* library not ready */ }
-        set('refs', `${n} из 6 слотов · ${k} ${slayPlural(k, 'сохранённый', 'сохранённых', 'сохранённых')}`);
+        set('refs', `${n} из 6 слотов · ${k} ${slayPlural(k, 'сохранённый', 'сохранённых', 'сохранённых')}${pack}`);
     }
     // Гардероб: «надето 2 · описание в промпт»
     {
@@ -11472,6 +11785,8 @@ function createSettingsUI() {
                             ${info('slay_refs_hint')}
                         </div>
                         <p class="hint iig-hint-long iig-hidden" id="slay_refs_hint">Рефы (char / user / NPC) и картинки одежды отправляются <b>только</b> когда в промпте картинки упомянуто имя. В поле «Имя» можно указать несколько вариантов через запятую (например, <i>Анна, Anna, Ann, Annie, Аня</i>) — реф подтянется если встретится любой. Пишите имена с большой буквы (!). Чтобы полностью отключить реф для слота — удалите картинку из него.</p>
+                        <div class="flex-row slay-cp-line" id="slay_ref_pack_row"><label>Набор рефов</label><div class="flex1 slay-cp-ctl" style="display:flex;gap:6px;min-width:0;"><select id="slay_ref_pack" class="flex1" style="min-width:0;"></select><div id="slay_ref_pack_save" class="menu_button" title="Сохранить слоты как новый набор"><i class="fa-solid fa-floppy-disk"></i></div><div id="slay_ref_pack_manage" class="menu_button" title="Наборы: порядок, имена, удаление"><i class="fa-solid fa-list-ol"></i></div></div></div>
+                        <p class="hint slay-rp-hint" id="slay_ref_pack_hint"></p>
                         <div class="iig-refs-grid">
                         <div class="iig-refs-row iig-refs-main">
                         <div class="iig-ref-slot" data-ref-type="char"><div class="iig-ref-thumb-wrap"><img src="" alt="Char" class="iig-ref-thumb" decoding="async"><div class="iig-ref-empty-icon"><i class="fa-solid fa-user"></i></div><div class="iig-ref-upload-overlay" title="Upload"><i class="fa-solid fa-camera"></i></div></div><input type="file" accept="image/*" class="iig-ref-file-input" style="display:none"><div class="iig-ref-info"><div class="iig-ref-label">{{char}}</div><input type="text" class="text_pole iig-ref-name" placeholder="Имя (Anna, Анна)" value=""></div><div class="iig-ref-actions"><div class="menu_button iig-ref-upload-btn" title="Upload"><i class="fa-solid fa-upload"></i></div><div class="menu_button iig-ref-crop-btn" title="Обрезать"><i class="fa-solid fa-crop-simple"></i></div><div class="menu_button iig-ref-save-btn" title="Сохранить персонажа в библиотеку"><i class="fa-solid fa-floppy-disk"></i></div><div class="menu_button iig-ref-delete-btn" title="Удалить"><i class="fa-solid fa-trash-can"></i></div></div></div>
@@ -13065,13 +13380,15 @@ async function pasteFromClipboardToSlot(slot) {
 
 // Close popups on outside click — bubble phase. Inner button handlers run first in target phase,
 // then armPopupContainment stops propagation, so this body-level handler only sees clicks OUTSIDE popups.
-document.addEventListener('click', (e) => {
+function slayRefPopupsOutside(e) {
     const t = e.target;
+    if (!t?.closest) return;
     const insideAssign = t.closest('.iig-assign-popup') || t.closest('.iig-recent-thumb');
     const insideOptions = t.closest('.iig-slot-options-popup') || t.closest('.iig-ref-thumb-wrap') || t.closest('.iig-ref-upload-btn');
     if (!insideAssign) document.getElementById('slay_assign_popup')?.classList.remove('show');
     if (!insideOptions) document.getElementById('slay_slot_options_popup')?.classList.remove('show');
-});
+}
+document.addEventListener('click', slayRefPopupsOutside);
 document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeAllRefPopups();
 });
@@ -14051,6 +14368,7 @@ async function openStylePickerModal({ onPick = null } = {}) {
         const lb = document.getElementById('slay_lightbox');
         if (!lb) return;
         lb._chatImg = null;
+        lb._gallery = null;
         lb.querySelector('.iig-lightbox-img').src = src;
         lb.querySelector('.iig-lightbox-caption').textContent = '';
         lb.classList.add('open');
@@ -15537,6 +15855,62 @@ const _studioLate = (() => { try { const o = JSON.parse(localStorage.getItem('sl
 function slayStudioLateSave() {
     try { if (Object.keys(_studioLate).length) localStorage.setItem('slay_studio_late', JSON.stringify(_studioLate)); else localStorage.removeItem('slay_studio_late'); } catch (_) { }
 }
+// Studio jobs that did not bring a picture stay in the results as a card:
+// «Ещё раз», back into the fields, «Убрать». A record is written into the chat
+// when a job starts (state 'run', with this page's id) and goes away when the
+// picture arrives; on an error it becomes 'fail'. A 'run' record of another
+// page was cut off by a reload ('cut').
+const SLAY_PAGE_ID = swUid('pg');
+const _studioJobs = new Map();   // job id → { state: 'run' | 'done' | 'fail', err }
+function slayStudioFails(create = true) {
+    const md = SillyTavern.getContext().chatMetadata;
+    if (!md || typeof md !== 'object') return [];
+    if (!Array.isArray(md.slay_studio_fail)) { if (!create) return []; md.slay_studio_fail = []; }
+    return md.slay_studio_fail;
+}
+function slayStudioJobStart({ prompt, idea, who, ar, editSource, editText }) {
+    const rec = { id: swUid('sf'), state: 'run', page: SLAY_PAGE_ID, prompt, idea: idea || '', who: who || {}, ar, at: Date.now() };
+    if (editSource && editText) { rec.editSource = editSource; rec.editText = editText; }
+    _studioJobs.set(rec.id, { state: 'run' });
+    slayStudioFails().push(rec);
+    slayStudioSave();
+    return rec;
+}
+function slayStudioJobDrop(id) {
+    const list = slayStudioFails(false);
+    const k = list.findIndex(x => x && x.id === id);
+    if (k >= 0) list.splice(k, 1);
+}
+function slayStudioJobFailed(id, err, chatKey) {
+    let short = 'Генерация не удалась';
+    try { short = String(slayExplainError(err)?.short || short); } catch (_) { }
+    // Kept in the chat file: anything that looks like a key is cut out.
+    const scrub = (t) => String(t || '').replace(/\b(sk-|AIza|Bearer\s+)[A-Za-z0-9_\-.]{8,}/g, '$1…');
+    const info = { short: scrub(short).slice(0, 220), raw: scrub(err?.message || err).slice(0, 600) };
+    _studioJobs.set(id, { state: 'fail', err: info });
+    // Another chat is open: its record is brought up to date when it is open again.
+    if (slayStudioChatKey() !== chatKey) return;
+    const f = slayStudioFails(false).find(x => x && x.id === id);
+    if (f) { f.state = 'fail'; f.err = info; slayStudioSave(); }
+}
+// Records left 'run': finished meanwhile (this page knows), or cut off.
+function slayStudioFailSync() {
+    const list = slayStudioFails(false);
+    let changed = false;
+    for (let i = list.length - 1; i >= 0; i--) {
+        const f = list[i];
+        if (!f || typeof f !== 'object') { list.splice(i, 1); changed = true; continue; }
+        if (f.state !== 'run') continue;
+        const j = f.page === SLAY_PAGE_ID ? _studioJobs.get(f.id) : null;
+        if (j?.state === 'run') continue;
+        if (j?.state === 'done') { list.splice(i, 1); changed = true; continue; }
+        f.state = j?.state === 'fail' ? 'fail' : 'cut';
+        if (j?.err) f.err = j.err;
+        changed = true;
+    }
+    if (changed) slayStudioSave();
+    return list;
+}
 // While a rewrite through the chat model runs, the provider's own words are read
 // off the response. One wrapper for all rewrites; a streamed reply (the chat
 // itself, used at the same time) is passed on untouched, and with no rewrite
@@ -15572,9 +15946,14 @@ function slayStudioChatKey() {
     return ctx.chatId || ctx.groupId || '';
 }
 // «Sent» is remembered on the item, but the message may have been deleted since.
-function slayStudioInChat(item) {
+// The chat as one text, to look many pictures up in it at once; null = unreadable.
+function slayStudioChatText() {
+    try { return JSON.stringify(SillyTavern.getContext().chat || []); } catch (_) { return null; }
+}
+function slayStudioInChat(item, text) {
     if (!item?.sent) return false;
-    try { return JSON.stringify(SillyTavern.getContext().chat || []).includes(String(item.path).split('/').pop()); } catch (_) { return true; }
+    if (text === undefined) text = slayStudioChatText();
+    return text === null ? true : text.includes(String(item.path).split('/').pop());
 }
 function slayStudioTakeLate() {
     const key = slayStudioChatKey();
@@ -15582,6 +15961,7 @@ function slayStudioTakeLate() {
     if (!late || !late.length) return;
     delete _studioLate[key];
     slayStudioLateSave();
+    for (const it of late) { if (it && it.job) { slayStudioJobDrop(it.job); delete it.job; } }
     slayStudioItems().push(...late);
     slayStudioSave();
 }
@@ -16221,6 +16601,7 @@ function slayStudioWindow(ov) {
     const place = () => {
         box.style.left = st.x + 'px'; box.style.top = st.y + 'px';
         box.style.width = st.w + 'px'; box.style.height = st.h + 'px';
+        ov.dispatchEvent(new Event('slay-studio-placed'));
     };
     const unplace = () => { for (const p of ['left', 'top', 'width', 'height']) box.style.removeProperty(p); };
     const apply = () => {
@@ -16230,6 +16611,7 @@ function slayStudioWindow(ov) {
         modeBtn.hidden = !slayStudioIsDesktop();
         modeBtn.textContent = float ? '⤢' : '⤡';
         modeBtn.title = float ? 'Развернуть на весь экран' : 'Свернуть в окно';
+        ov.dispatchEvent(new Event('slay-studio-placed'));
     };
     // Drag by the header (not by its buttons).
     let drag = null;
@@ -16310,7 +16692,7 @@ function openSlayStudio() {
             <div class="slay-studio-lbl">Что рисуем</div>
             <div class="slay-studio-chips" data-zone="tasks"></div>
             <div class="slay-studio-tpl" data-zone="tpl" hidden></div>
-            <div class="slay-studio-lbl">Кто и где в кадре</div>
+            <div class="slay-studio-whohd"><div class="slay-studio-lbl">Кто и где в кадре</div><button type="button" class="slay-studio-mini slay-srp-open" data-act="refs" title="Рефы: те же слоты, что в настройках SLAY"><i class="fa-solid fa-user-group"></i> Рефы</button></div>
             <div class="slay-studio-chips" data-zone="who"></div>
             <div class="slay-studio-note" data-zone="refline"></div>
             <div class="slay-studio-xrefs" data-zone="xrefs"></div>
@@ -16354,7 +16736,7 @@ function openSlayStudio() {
             <div class="slay-studio-note" data-zone="cost"></div>
           </div>
           <div class="slay-studio-right">
-            <div class="slay-studio-reshead"><div class="slay-studio-lbl" data-zone="rescount"></div><button type="button" class="slay-studio-mini" data-act="pick">Выбрать</button></div>
+            <div class="slay-studio-reshead"><div class="slay-studio-lbl" data-zone="rescount"></div><button type="button" class="slay-studio-mini" data-act="less" data-zone="lesstop" title="Оставить в списке последние 10. Сами картинки никуда не денутся" hidden>Свернуть</button><button type="button" class="slay-studio-mini" data-act="pick">Выбрать</button></div>
             <div class="slay-studio-chips" data-zone="resfilter"></div>
             <div class="slay-studio-res" data-zone="res"></div>
             <div class="slay-studio-pickbar" data-zone="pickbar" hidden></div>
@@ -16639,6 +17021,152 @@ function openSlayStudio() {
         away.remove();
         bd.append(...$z('conn').childNodes);
     };
+    // «Рефы» right in the Studio. Like the connection above, these are the
+    // settings' own nodes, moved in while the menu is open and put back when it
+    // closes, so every slot, pack, crop and «Сохранённые» works as in the settings.
+    // Beside the window when the screen has room, otherwise over the results
+    // column (closing it brings the pictures back); on a phone over everything.
+    const srp = (() => {
+        let el = null, lent = null, mo = null, ro = null, tRefresh = 0, tFlash = 0, lastSig = '';
+        const W = 440, GAP = 12, M = 8;
+        const box = ov.querySelector('.slay-studio');
+        const right = ov.querySelector('.slay-studio-right');
+        const btn = ov.querySelector('[data-act="refs"]');
+        const who = () => { const c = SillyTavern.getContext(); return c.groupId ? 'группа' : (c.name2 || ''); };
+        const place = () => {
+            if (!el) return;
+            const vw = window.innerWidth, vh = window.innerHeight;
+            const r = box.getBoundingClientRect(), rc = right.getBoundingClientRect();
+            let mode, x, y, w, h;
+            const fit = (top, bottom) => {
+                y = Math.max(M, top);
+                h = Math.min(vh - M, bottom) - y;
+                if (h < 360) { h = Math.min(360, vh - 2 * M); y = Math.max(M, Math.min(y, vh - M - h)); }
+            };
+            if (vw < 600) { mode = 'full'; x = 0; y = 0; w = vw; h = vh; }
+            else if (r.left - GAP - M >= W) { mode = 'side'; x = r.left - GAP - W; w = W; fit(r.top, r.bottom); }
+            else if (vw - r.right - GAP - M >= W) { mode = 'side'; x = r.right + GAP; w = W; fit(r.top, r.bottom); }
+            // Two columns: the results column makes room for the menu.
+            else if (rc.left > r.left + 40) { mode = 'over'; x = rc.left; w = rc.width; fit(rc.top, rc.bottom); }
+            else { mode = 'box'; x = r.left; w = r.width; fit(r.top, r.bottom); }
+            Object.assign(el.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+            el.dataset.mode = mode;
+            const back = el.querySelector('.slay-srp-back');
+            back.hidden = mode === 'side';
+            back.textContent = mode === 'over' ? '← К картинкам' : '← К студии';
+        };
+        // A slot changed: the chips of «Кто и где в кадре» follow at once,
+        // and the ones that just appeared glow for a moment. Most changes in
+        // the menu (another folder of «Сохранённые», a picture loading, any
+        // settings save) leave the chips as they are: then nothing is redrawn.
+        const sig = () => {
+            const o = slayStudioWhoOptions();
+            const pl = slayStudioPickedPlace(o, _studio.who);
+            return JSON.stringify([o, pl ? !!pl.desc : null]);
+        };
+        const refresh = () => {
+            clearTimeout(tRefresh);
+            tRefresh = setTimeout(() => {
+                if (!el || !ov.isConnected) return;
+                const sub = el.querySelector('.slay-srp-hd .slay-studio-sub');
+                const name = who();
+                if (sub.textContent !== name) sub.textContent = name;
+                let now = '';
+                try { now = sig(); } catch (_) { }
+                if (now && now === lastSig) return;
+                lastSig = now;
+                const zone = $z('who');
+                const before = new Set([...zone.querySelectorAll('[data-who]')].map(b => b.dataset.who));
+                drawLeft();
+                for (const b of zone.querySelectorAll('[data-who]')) if (!before.has(b.dataset.who)) b.classList.add('born');
+            }, 250);
+        };
+        const flash = (key) => {
+            const m = /^(npc|loc)-(\d+)$/.exec(key);
+            const slot = el?.querySelector(m ? `.iig-ref-slot[data-ref-type="${m[1]}"][data-npc-index="${m[2]}"]` : `.iig-ref-slot[data-ref-type="${key}"]`);
+            if (!slot) return;
+            if (m && m[1] === 'loc' && slot.closest('.iig-refs-grid')?.classList.contains('slay-locs-off')) document.getElementById('slay_locs_toggle')?.click();
+            const body = el.querySelector('.slay-srp-body');
+            body.scrollBy({ top: slot.getBoundingClientRect().top - body.getBoundingClientRect().top - (body.clientHeight - slot.offsetHeight) / 2, behavior: 'smooth' });
+            slot.classList.remove('slay-srp-flash'); void slot.offsetWidth; slot.classList.add('slay-srp-flash');
+            clearTimeout(tFlash); tFlash = setTimeout(() => slot.classList.remove('slay-srp-flash'), 1900);
+        };
+        const open = (flashKey) => {
+            if (!el) {
+                if (document.getElementById('slay_refs_section')?.classList.contains('iig-hidden')) { toastr.info('Это подключение не работает с рефами.', 'Студия'); return; }
+                const bd = document.getElementById('slay_refs_section_bd');
+                if (!bd || !bd.querySelector('.iig-refs-grid')) { toastr.info('Откройте настройки SLAY один раз — рефы появятся здесь.', 'Студия'); return; }
+                el = document.createElement('div');
+                el.className = 'slay-srp';
+                el.setAttribute('role', 'dialog');
+                el.setAttribute('aria-label', 'Рефы');
+                el.innerHTML = '<div class="slay-srp-hd"><button type="button" class="slay-studio-mini slay-srp-back" data-srp="close"></button><b><i class="fa-solid fa-user-group"></i> Рефы</b><span class="slay-studio-sub"></span><button type="button" class="slay-studio-x" data-srp="close" aria-label="Закрыть рефы"><i class="fa-solid fa-xmark"></i></button></div><div class="slay-srp-body iig-settings iig-sec-bd"></div>';
+                el.querySelector('.slay-studio-sub').textContent = who();
+                const away = document.createElement('p');
+                away.className = 'hint slay-conn-away';
+                away.textContent = 'Рефы сейчас открыты в студии.';
+                const body = el.querySelector('.slay-srp-body');
+                body.append(...bd.childNodes);
+                bd.appendChild(away);
+                lent = { bd, away };
+                ov.appendChild(el);
+                mo = new MutationObserver(refresh);
+                mo.observe(body, { subtree: true, childList: true, attributes: true, attributeFilter: ['src', 'class'] });
+                el.addEventListener('input', refresh);
+                el.addEventListener('change', refresh);
+                ro = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
+                ro?.observe(box);
+                window.addEventListener('resize', place);
+                ov.addEventListener('scroll', place, { passive: true });
+                ov.addEventListener('slay-studio-placed', place);
+                document.body.classList.add('slay-srp-on');
+                btn?.classList.add('on');
+            }
+            place();
+            if (flashKey) flash(flashKey);
+        };
+        const shut = (closing) => {
+            if (!el) return;
+            const hadFocus = el.contains(document.activeElement);
+            clearTimeout(tRefresh); clearTimeout(tFlash);
+            lastSig = '';
+            mo?.disconnect(); ro?.disconnect(); mo = ro = null;
+            window.removeEventListener('resize', place);
+            ov.removeEventListener('scroll', place);
+            ov.removeEventListener('slay-studio-placed', place);
+            try { closeAllRefPopups(); } catch (_) { }
+            const { bd, away } = lent;
+            lent = null;
+            away.remove();
+            bd.append(...el.querySelector('.slay-srp-body').childNodes);
+            el.remove();
+            el = null;
+            document.body.classList.remove('slay-srp-on');
+            btn?.classList.remove('on');
+            if (!closing && hadFocus && btn?.isConnected) btn.focus({ preventScroll: true });
+            if (!closing) drawLeft();
+        };
+        // Clicks inside the menu. The settings' ⓘ handler lives on the settings
+        // panel, so the hints are toggled here the same way.
+        const click = (e) => {
+            if (e.target.closest('[data-srp="close"]')) { shut(); return; }
+            const ib = e.target.closest('.iig-info-btn');
+            if (!ib) return;
+            e.preventDefault();
+            const hint = document.getElementById(ib.dataset.hint || '');
+            if (!hint) return;
+            const show = hint.classList.contains('iig-hidden');
+            hint.classList.toggle('iig-hidden', !show);
+            hint.dataset.open = show ? '1' : '';
+            ib.setAttribute('aria-expanded', show ? 'true' : 'false');
+        };
+        return {
+            open, shut, click,
+            toggle: () => (el ? shut() : open()),
+            owns: (e) => !!el && el.contains(e.target),
+            isOpen: () => !!el,
+        };
+    })();
     const IMG_TYPES = { gemini: 'Gemini', openai: 'OpenAI', custom: 'Custom', naistera: 'Naistera', novelai: 'NovelAI' };
     // The resolution rides with Gemini and with chat-style bodies only.
     const sizeApplies = (st) => st.apiType === 'gemini' || st.apiType === 'openai' || (st.apiType === 'custom' && (st.customBodyFormat || 'chat') === 'chat');
@@ -16656,12 +17184,12 @@ function openSlayStudio() {
     // Results: a filter by «в чате», and a pick mode for deleting many at once.
     let pickMode = false, resFilter = 'all';
     // How many results are drawn: the last 10, more by the button; pictures
-    // made while this window is open are always all drawn.
+    // made since the window opened (or since «Свернуть») are always all drawn.
     let shownN = 10;
     // «＋ Свой реф» opens a small menu; the recent refs strip inside it opens
     // only on its own button.
     let addMenu = false, addRecent = false;
-    const studioOpenedAt = Date.now();
+    let freshSince = Date.now();
     const inFilter = (x) => resFilter === 'hid' ? !!x.hidden : !x.hidden && (resFilter === 'all' || (resFilter === 'sent') === !!x.sent);
     const pickedIds = new Set();
     // The grid shows small previews (480 px), made as a card scrolls into
@@ -16669,6 +17197,11 @@ function openSlayStudio() {
     // the card keeps the picture's proportions, so the grid does not jump.
     const cardRatio = (it) => { const m = String(it.ar || '').match(/^(\d+):(\d+)$/); return m ? ` style="aspect-ratio:${m[1]}/${m[2]}"` : ''; };
     let cardIo = null;
+    const cardImg = (it) => {
+        const u = _thumbUrl.get(slayThumbKey(it.path, 480));
+        return `<img decoding="async" alt="" data-full="${esc(it.path)}"${u ? ` src="${esc(u)}"` : ''}${cardRatio(it)}>`;
+    };
+    const cardCap = (it) => { const t = String(it.idea || it.prompt || ''); return esc(t.length > 240 ? t.slice(0, 240) + '…' : t); };
     const loadCards = () => {
         cardIo?.disconnect();
         const load = (img) => {
@@ -16678,7 +17211,12 @@ function openSlayStudio() {
         cardIo = typeof IntersectionObserver === 'function'
             ? new IntersectionObserver((es, obs) => { for (const e of es) if (e.isIntersecting) { obs.unobserve(e.target); load(e.target); } }, { rootMargin: '300px 0px' })
             : null;
-        for (const img of $z('res').querySelectorAll('img[data-full]')) cardIo ? cardIo.observe(img) : load(img);
+        for (const img of $z('res').querySelectorAll('img[data-full]')) {
+            if (img.getAttribute('src')) {
+                const ready = () => img.style.removeProperty('aspect-ratio');
+                if (img.complete && img.naturalWidth) ready(); else img.addEventListener('load', ready, { once: true });
+            } else if (cardIo) cardIo.observe(img); else load(img);
+        }
     };
     const drawResults = () => { drawResultsHtml(); loadCards(); };
     const drawResultsHtml = () => {
@@ -16686,6 +17224,7 @@ function openSlayStudio() {
         const all = every.filter(x => !x.hidden);
         const hidN = every.length - all.length;
         if (resFilter === 'hid' && !hidN) resFilter = 'all';
+        $z('lesstop').hidden = true;
         const busyN = _studio.busyBy[slayStudioChatKey()] || 0;
         const busy = Array.from({ length: busyN }, () => '<div class="slay-studio-card busy"><div class="slay-studio-spin"><i class="fa-solid fa-spinner fa-spin"></i> рисую…</div></div>').join('');
         const sentN = all.filter(x => x.sent).length;
@@ -16707,7 +17246,8 @@ function openSlayStudio() {
             <div class="slay-studio-chips"><button type="button" class="slay-studio-chip" data-pk="all">Все</button><button type="button" class="slay-studio-chip" data-pk="free">Все, кроме тех, что в чате</button><button type="button" class="slay-studio-chip" data-pk="none">Снять</button></div>
             <div class="slay-studio-pickrow"><span>Выбрано: <b>${pickedIds.size}</b></span><button type="button" class="slay-studio-btn" data-pk="hide" title="${resFilter === 'hid' ? 'Вернуть в общий список' : 'Убрать из списка. Файлы остаются на диске'}"><i class="fa-solid ${resFilter === 'hid' ? 'fa-eye' : 'fa-eye-slash'}"></i> ${resFilter === 'hid' ? 'Вернуть' : 'Скрыть'}</button><button type="button" class="slay-studio-btn del" data-pk="del"><i class="fa-solid fa-trash"></i> Удалить</button></div>`;
         const items = every.filter(inFilter);
-        if (!items.length && !busyN) {
+        const fails = slayStudioFailSync().filter(f => (f.state === 'fail' || f.state === 'cut') && (resFilter === 'all' || resFilter === 'free'));
+        if (!items.length && !busyN && !fails.length) {
             $z('res').innerHTML = every.length
                 ? '<div class="slay-studio-empty">В этом фильтре пусто.</div>'
                 : '<div class="slay-studio-empty">Здесь появятся картинки.<br>Они хранятся в студии этого чата, пока не удалишь.</div>';
@@ -16716,26 +17256,43 @@ function openSlayStudio() {
         if (pickMode) {
             $z('res').innerHTML = busy + items.slice().reverse().map(it => `
             <div class="slay-studio-card pick${pickedIds.has(it.id) ? ' on' : ''}" data-pickid="${esc(it.id)}">
-              <img decoding="async" alt="" data-full="${esc(it.path)}"${cardRatio(it)}>
+              ${cardImg(it)}
               <span class="slay-studio-ck">${pickedIds.has(it.id) ? '✓' : ''}</span>
-              <div class="slay-studio-cap">${it.sent ? '✓ в чате · ' : ''}${esc(it.idea || it.prompt || '')}</div>
+              <div class="slay-studio-cap">${it.sent ? '✓ в чате · ' : ''}${cardCap(it)}</div>
             </div>`).join('');
             return;
         }
-        const freshN = items.filter(x => (x.at || 0) >= studioOpenedAt).length;
+        const freshN = items.filter(x => (x.at || 0) >= freshSince).length;
         const lim = Math.max(shownN, freshN);
         const rest = Math.max(0, items.length - lim);
-        const more = rest ? `<div class="slay-studio-more"><span>Показаны последние ${lim} из ${items.length}</span><button type="button" class="slay-studio-btn" data-act="more">Ещё ${Math.min(10, rest)}</button><button type="button" class="slay-studio-btn" data-act="moreall">Все ${items.length}</button></div>` : '';
+        // More than the first ten on screen: they can be folded back.
+        const canFold = Math.min(lim, items.length) > 10;
+        $z('lesstop').hidden = !canFold;
+        const more = rest || canFold ? `<div class="slay-studio-more"><span>${rest ? `Показаны последние ${lim} из ${items.length}` : `Показаны все ${items.length}`}</span>${rest ? `<button type="button" class="slay-studio-btn" data-act="more">Ещё ${Math.min(10, rest)}</button><button type="button" class="slay-studio-btn" data-act="moreall">Все ${items.length}</button>` : ''}${canFold ? '<button type="button" class="slay-studio-btn" data-act="less" title="Оставить в списке последние 10. Сами картинки никуда не денутся"><i class="fa-solid fa-chevron-up"></i> Свернуть до 10</button>' : ''}</div>` : '';
         const hidView = resFilter === 'hid';
         const showModel = getSettings().studioModelBadge !== false;
-        $z('res').innerHTML = busy + items.slice(rest).reverse().map(it => `
+        const failHtml = fails.slice().reverse().map(f => `
+            <div class="slay-studio-card fail${f.state === 'cut' ? ' cut' : ''}" data-id="${esc(f.id)}">
+              <div class="slay-studio-fail"${f.err?.raw ? ` title="${esc(f.err.raw)}"` : ''}>
+                <i class="fa-solid ${f.state === 'cut' ? 'fa-plug-circle-xmark' : 'fa-triangle-exclamation'}"></i>
+                <b>${f.state === 'cut' ? 'Прервано' : 'Не нарисовалось'}</b>
+                <span>${f.state === 'cut' ? 'Страница перезагрузилась, пока шла генерация. Если сервис успел нарисовать, картинка не дошла.' : esc(f.err?.short || 'Генерация не удалась')}</span>
+              </div>
+              <div class="slay-studio-cap">${cardCap(f)}</div>
+              <div class="slay-studio-acts">
+                <button type="button" data-card="again" title="Нарисовать ещё раз по этому же промпту (платный запрос)"><i class="fa-solid fa-rotate-right"></i> Ещё раз</button>
+                <button type="button" data-card="reuse" title="${/^🪄/.test(String(f.idea || '')) ? 'Скопировать текст правки' : 'Вернуть идею и промпт в поля слева (и скопировать промпт)'}"><i class="fa-solid fa-copy"></i> В поля</button>
+                <button type="button" data-card="drop" title="Убрать из списка"><i class="fa-solid fa-xmark"></i> Убрать</button>
+              </div>
+            </div>`).join('');
+        $z('res').innerHTML = busy + failHtml + items.slice(rest).reverse().map(it => `
             <div class="slay-studio-card" data-id="${esc(it.id)}">
               <div class="slay-studio-imgw">
-                <img decoding="async" alt="" data-full="${esc(it.path)}"${cardRatio(it)}>
+                ${cardImg(it)}
                 ${showModel && it.model ? `<span class="slay-studio-model" title="Нарисовано: ${esc(it.model)}">${esc(it.model)}</span>` : ''}
                 <button type="button" class="sw-corner-btn sw-corner-hide${hidView ? ' sw-corner-active' : ''}" data-card="${hidView ? 'unhide' : 'hide'}" title="${hidView ? 'Вернуть в общий список' : 'Скрыть: убрать из списка, файл останется на диске'}"><i class="fa-solid fa-eye${hidView ? '-slash' : ''}"></i></button>
               </div>
-              <div class="slay-studio-cap" title="${esc(it.prompt || '')}">${it.sent ? '✓ в чате · ' : ''}${esc(it.idea || it.prompt || '')}</div>
+              <div class="slay-studio-cap">${it.sent ? '✓ в чате · ' : ''}${cardCap(it)}</div>
               <div class="slay-studio-acts">
                 <button type="button" data-card="chat">В чат</button>
                 <button type="button" data-card="ref">Сделать рефом</button>
@@ -16748,7 +17305,15 @@ function openSlayStudio() {
             </div>`).join('') + more;
     };
 
-    const close = () => { clearTimeout(ideaTimer); connOut(); keepText(); cardIo?.disconnect(); win.destroy(); ov.remove(); document.removeEventListener('keydown', onKey, true); if (_studioClose === close) _studioClose = null; if (_studioRedraw === drawResults) _studioRedraw = null; };
+    $z('res').addEventListener('mouseover', (e) => {
+        const cap = e.target.closest?.('.slay-studio-cap');
+        if (!cap || cap.title) return;
+        const id = cap.closest('.slay-studio-card')?.dataset.id;
+        const it = id ? slayStudioItems(false).find(x => x.id === id) || slayStudioFails(false).find(x => x && x.id === id) : null;
+        if (it?.prompt) cap.title = it.prompt;
+    });
+
+    const close = () => { clearTimeout(ideaTimer); srp.shut(true); connOut(); keepText(); cardIo?.disconnect(); win.destroy(); ov.remove(); document.removeEventListener('keydown', onKey, true); if (_studioClose === close) _studioClose = null; if (_studioRedraw === drawResults) _studioRedraw = null; };
     _studioClose = close;
     _studioRedraw = drawResults;
     // Escape only while focus is inside the Studio: in window mode the chat
@@ -16758,7 +17323,13 @@ function openSlayStudio() {
         const lb = document.getElementById('slay_lightbox');
         if (lb?.classList.contains('open')) { e.stopPropagation(); lb.classList.remove('open'); document.body.style.overflow = ''; return; }
         if (!ov.contains(document.activeElement)) return;
-        e.stopPropagation(); close();
+        e.stopPropagation();
+        if (srp.isOpen()) {
+            if (document.querySelector('#slay_slot_options_popup.show, #slay_assign_popup.show')) closeAllRefPopups();
+            else srp.shut();
+            return;
+        }
+        close();
     };
     document.addEventListener('keydown', onKey, true);
 
@@ -16769,25 +17340,32 @@ function openSlayStudio() {
         _studio.busyBy[chatKey] = (_studio.busyBy[chatKey] || 0) + n; drawResults();
         let late = 0;
         const model = slayStudioModelTag();
-        const jobs = Array.from({ length: n }, () => generateImageWithRetry(prompt, '', null, {
-            studio: who, forceAspect: ar, aspectRatio: ar, noStyle, editSource, editText, extraRefs: slayStudioXRefsOn(), styleOverride,
-        }).then(async (res) => {
-            if (isGeneratedVideoResult(res)) throw new Error('пришло видео вместо картинки');
-            const path = await iigSaveWithRetry(() => saveImageToFile(res), () => { });
-            await slayThumbSeed(path, res, 480);
-            const item = { id: swUid('st'), path, prompt, idea: idea || '', ar, who, at: Date.now(), sent: false, ...(model ? { model } : {}) };
-            if (slayStudioChatKey() === chatKey) { slayStudioItems().push(item); slayStudioSave(); }
-            else { (_studioLate[chatKey] = _studioLate[chatKey] || []).push(item); slayStudioLateSave(); late++; }
-        }).finally(() => {
-            const left = (_studio.busyBy[chatKey] || 1) - 1;
-            if (left > 0) _studio.busyBy[chatKey] = left; else delete _studio.busyBy[chatKey];
-            // Whichever window is open now: the one that started the job may be closed.
-            try { _studioRedraw?.(); } catch (_) { }
-        }));
+        const jobs = Array.from({ length: n }, () => {
+            const rec = slayStudioJobStart({ prompt, idea, who, ar, editSource, editText });
+            return generateImageWithRetry(prompt, '', null, {
+                studio: who, forceAspect: ar, aspectRatio: ar, noStyle, editSource, editText, extraRefs: slayStudioXRefsOn(), styleOverride,
+            }).then(async (res) => {
+                if (isGeneratedVideoResult(res)) throw new Error('пришло видео вместо картинки');
+                const path = await iigSaveWithRetry(() => saveImageToFile(res), () => { });
+                await slayThumbSeed(path, res, 480);
+                const item = { id: swUid('st'), path, prompt, idea: idea || '', ar, who, at: Date.now(), sent: false, ...(model ? { model } : {}) };
+                _studioJobs.set(rec.id, { state: 'done' });
+                if (slayStudioChatKey() === chatKey) { slayStudioItems().push(item); slayStudioJobDrop(rec.id); slayStudioSave(); }
+                else { (_studioLate[chatKey] = _studioLate[chatKey] || []).push({ ...item, job: rec.id }); slayStudioLateSave(); late++; }
+            }).catch((err) => {
+                slayStudioJobFailed(rec.id, err, chatKey);
+                throw err;
+            }).finally(() => {
+                const left = (_studio.busyBy[chatKey] || 1) - 1;
+                if (left > 0) _studio.busyBy[chatKey] = left; else delete _studio.busyBy[chatKey];
+                // Whichever window is open now: the one that started the job may be closed.
+                try { _studioRedraw?.(); } catch (_) { }
+            });
+        });
         const out = await Promise.allSettled(jobs);
         const bad = out.filter(r => r.status === 'rejected');
         if (late) toastr.info('Картинка дорисовалась, пока был открыт другой чат. Она появится в студии того чата, когда вернёшься.', 'Студия', { timeOut: 8000 });
-        if (bad.length) toastr.error(`Не нарисовалось ${bad.length} из ${n}: ${bad[0].reason?.message || bad[0].reason}`, 'Студия', { timeOut: 8000 });
+        if (bad.length) toastr.error(`Не нарисовалось ${bad.length} из ${n}: ${slayExplainError(bad[0].reason).short}. Карточка с ошибкой осталась в результатах.`, 'Студия', { timeOut: 8000 });
         else toastr.success('Готово. В чат ничего не ушло.', 'Студия', { timeOut: 2500 });
     };
 
@@ -16866,7 +17444,8 @@ function openSlayStudio() {
         const what = `${n} ${slayPlural(n, 'картинку', 'картинки', 'картинок')}`;
         if (!(await slayConfirm(`Удалить из студии ${what}?<br><br>Файлы удалятся с диска.${sentN ? ` ${sentN} из них уже в чате: они пропадут только из студии, а в чате и на диске останутся.` : ''}`))) return;
         const chatKey = slayStudioChatKey();
-        const inChat = new Set(doomed.filter(x => slayStudioInChat(x)));
+        const chatText = sentN ? slayStudioChatText() : null;
+        const inChat = new Set(doomed.filter(x => slayStudioInChat(x, chatText)));
         for (const x of doomed) { const i = items.indexOf(x); if (i >= 0) items.splice(i, 1); }
         slayStudioSave();
         pickedIds.clear(); pickMode = false;
@@ -16911,15 +17490,17 @@ function openSlayStudio() {
             return;
         }
         const big = e.target.closest?.('.slay-studio-card:not(.pick) img[data-full]');
-        if (big) { slayLightboxOpen(big.dataset.full); return; }
+        if (big) { slayLightboxOpen(big.dataset.full, slayStudioItems(false).filter(inFilter).map(x => x.path).reverse()); return; }
         const t = e.target.closest('[data-act],[data-task],[data-who],[data-ctx],[data-via],[data-xact],[data-xref],[data-rf],[data-pk],[data-pickid],[data-card]');
         if (!t) { if (slayBackdropClick(e, ov)) close(); return; }
         if (t.dataset.act === 'close') { close(); return; }
+        if (t.dataset.act === 'refs') { srp.toggle(); return; }
         if (t.dataset.act === 'clean') { openSlayCleanup(); return; }
         if (t.dataset.act === 'pick') { pickMode = !pickMode; pickedIds.clear(); drawResults(); return; }
         if (t.dataset.rf) { resFilter = t.dataset.rf; pickedIds.clear(); shownN = 10; drawResults(); return; }
-        if (t.dataset.act === 'more') { shownN = Math.max(shownN, slayStudioItems(false).filter(inFilter).filter(x => (x.at || 0) >= studioOpenedAt).length) + 10; drawResults(); return; }
+        if (t.dataset.act === 'more') { shownN = Math.max(shownN, slayStudioItems(false).filter(inFilter).filter(x => (x.at || 0) >= freshSince).length) + 10; drawResults(); return; }
         if (t.dataset.act === 'moreall') { shownN = Infinity; drawResults(); return; }
+        if (t.dataset.act === 'less') { shownN = 10; freshSince = Date.now(); drawResults(); $z('rescount').scrollIntoView({ block: 'nearest' }); return; }
         if (t.dataset.pickid) {
             const id = t.dataset.pickid;
             if (pickedIds.has(id)) pickedIds.delete(id); else pickedIds.add(id);
@@ -17063,13 +17644,22 @@ function openSlayStudio() {
         if (t.dataset.card) {
             const id = t.closest('.slay-studio-card')?.dataset.id;
             const items = slayStudioItems(false);
-            const item = items.find(x => x.id === id);
+            const fails = slayStudioFails(false);
+            const item = items.find(x => x.id === id) || fails.find(x => x && x.id === id && (x.state === 'fail' || x.state === 'cut'));
             if (!item) return;
             const act = t.dataset.card;
+            // A card of a job that brought nothing: «Ещё раз» puts a new job in its place.
+            const failCard = fails.includes(item);
+            const dropFail = () => { const k = fails.indexOf(item); if (k >= 0) { fails.splice(k, 1); slayStudioSave(); } };
+            if (act === 'drop') { dropFail(); drawResults(); return; }
             if (act === 'dl') { iigSaveMedia(item.path, { mode: 'download' }); return; }
             if (act === 'again') {
                 if (!item.prompt) { toastr.info('У этой картинки нет промпта', 'Студия'); return; }
-                runGenerate({ prompt: item.prompt, idea: item.idea || '', who: item.who || {}, ar: item.ar || $z('ar').value, n: 1, noStyle: _studio.noStyle });
+                if (failCard) {
+                    if (!getSettings().enabled) { toastr.info('Генерация выключена в настройках SLAY Images', 'Студия'); return; }
+                    dropFail();
+                }
+                runGenerate({ prompt: item.prompt, idea: item.idea || '', who: item.who || {}, ar: item.ar || $z('ar').value, n: 1, noStyle: _studio.noStyle, ...(failCard && item.editSource && item.editText ? { editSource: item.editSource, editText: item.editText } : {}) });
                 return;
             }
             if (act === 'reuse') {
@@ -17144,6 +17734,7 @@ function openSlayStudio() {
                 const key = await slayChoose('Сделать рефом', 'В какой слот? Картинка сожмётся и встанет рефом, имя в слоте останется прежним.', slayRefSlotChoices().map(([k, l]) => ({ key: k, label: l })));
                 if (!key) return;
                 const done = await slayImageToSlot(item.path, key, slayRefSlotChoices().find(([k]) => k === key)?.[1]);
+                if (done && ov.isConnected) srp.open(key);
                 // A place: the slot also gets a name and the place part of this picture's prompt.
                 const li = /^loc-(\d+)$/.exec(key);
                 if (done && li) {
@@ -17164,7 +17755,13 @@ function openSlayStudio() {
     // Isolation like the other SLAY dialogs: clicks must not reach ST's
     // document handlers (they close drawers and popups underneath).
     for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click', 'touchstart', 'touchend']) {
-        ov.addEventListener(type, (e) => { if (type === 'click') onClick(e); e.stopPropagation(); });
+        ov.addEventListener(type, (e) => {
+            if (type === 'click') {
+                slayRefPopupsOutside(e);
+                if (srp.owns(e)) srp.click(e); else onClick(e);
+            }
+            e.stopPropagation();
+        });
     }
     ov.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
     ov.addEventListener('change', (e) => {
@@ -17228,7 +17825,7 @@ function slayInjectStudioBtn() {
 function initLightbox() {
     if (document.getElementById('slay_lightbox')) return;
     const overlay = document.createElement('div'); overlay.id = 'slay_lightbox'; overlay.className = 'iig-lightbox';
-    overlay.innerHTML = `<div class="iig-lightbox-backdrop"></div><button class="iig-lightbox-close" title="Закрыть"><i class="fa-solid fa-xmark"></i></button><div class="iig-lightbox-content"><img class="iig-lightbox-img" src="" alt=""><div class="iig-lightbox-caption"></div><div class="iig-lightbox-bar"><span class="iig-lightbox-file"></span><button type="button" class="iig-lightbox-dl" title="Скачать файл"><i class="fa-solid fa-download"></i> Скачать</button><button type="button" class="iig-lightbox-share" title="Поделиться"><i class="fa-solid fa-share-nodes"></i> Поделиться</button><button type="button" class="iig-lightbox-asstyle" title="Сохранить как свой стиль"><i class="fa-solid fa-palette"></i> Как стиль</button><button type="button" class="iig-lightbox-edit" title="Перерисовать с правкой"><i class="fa-solid fa-wand-magic-sparkles"></i> Правка</button><button type="button" class="iig-lightbox-prompt" title="Поправить промпт и перерисовать"><i class="fa-solid fa-pen"></i> Промпт</button><button type="button" class="iig-lightbox-asref" title="Поставить в слот рефа"><i class="fa-solid fa-user-plus"></i> Сделать рефом</button></div><div class="iig-lb-panel" hidden></div></div>`;
+    overlay.innerHTML = `<div class="iig-lightbox-backdrop"></div><button class="iig-lightbox-close" title="Закрыть"><i class="fa-solid fa-xmark"></i></button><button type="button" class="iig-lightbox-nav prev" title="Предыдущая (←)" hidden><i class="fa-solid fa-chevron-left"></i></button><button type="button" class="iig-lightbox-nav next" title="Следующая (→)" hidden><i class="fa-solid fa-chevron-right"></i></button><div class="iig-lightbox-content"><img class="iig-lightbox-img" src="" alt=""><div class="iig-lightbox-caption"></div><div class="iig-lightbox-bar"><span class="iig-lightbox-count" hidden></span><span class="iig-lightbox-file"></span><button type="button" class="iig-lightbox-dl" title="Скачать файл"><i class="fa-solid fa-download"></i> Скачать</button><button type="button" class="iig-lightbox-share" title="Поделиться"><i class="fa-solid fa-share-nodes"></i> Поделиться</button><button type="button" class="iig-lightbox-asstyle" title="Сохранить как свой стиль"><i class="fa-solid fa-palette"></i> Как стиль</button><button type="button" class="iig-lightbox-edit" title="Перерисовать с правкой"><i class="fa-solid fa-wand-magic-sparkles"></i> Правка</button><button type="button" class="iig-lightbox-prompt" title="Поправить промпт и перерисовать"><i class="fa-solid fa-pen"></i> Промпт</button><button type="button" class="iig-lightbox-asref" title="Поставить в слот рефа"><i class="fa-solid fa-user-plus"></i> Сделать рефом</button></div><div class="iig-lb-panel" hidden></div></div>`;
     document.body.appendChild(overlay);
     const close = (e) => {
         // CRITICAL: stop the event from bubbling to document. Otherwise ST's extensions
@@ -17238,6 +17835,7 @@ function initLightbox() {
         // picker is dismissed later, the user finds themselves "kicked to chat".
         if (e) { e.preventDefault(); e.stopPropagation(); }
         overlay.classList.remove('open');
+        overlay._gallery = null;
         document.body.style.overflow = '';
         // Later, so the handlers of this very click still see what was open.
         setTimeout(() => {
@@ -17248,6 +17846,44 @@ function initLightbox() {
     };
     overlay.querySelector('.iig-lightbox-backdrop').addEventListener('click', close);
     overlay.querySelector('.iig-lightbox-close').addEventListener('click', close);
+
+    // ── Flipping through a list (pictures opened from the Studio) ──
+    const navPrev = overlay.querySelector('.iig-lightbox-nav.prev');
+    const navNext = overlay.querySelector('.iig-lightbox-nav.next');
+    const countEl = overlay.querySelector('.iig-lightbox-count');
+    let preloaded = null;
+    const preload = (src) => { if (src) { preloaded = new Image(); preloaded.decoding = 'async'; preloaded.src = src; } };
+    const go = (d) => {
+        const g = overlay._gallery;
+        if (!g || !overlay.classList.contains('open')) return false;
+        const i = g.i + d;
+        if (i < 0 || i >= g.list.length) return false;
+        g.i = i;
+        overlay.querySelector('.iig-lightbox-img').src = g.list[i];
+        overlay.querySelector('.iig-lightbox-caption').textContent = '';
+        overlay.dispatchEvent(new Event('slay-lightbox-open'));
+        // Going back: the one before it too (the handler below takes the next).
+        if (d < 0) preload(g.list[i - 1]);
+        return true;
+    };
+    overlay.addEventListener('slay-lightbox-open', () => {
+        const g = overlay._gallery;
+        navPrev.hidden = !g || g.i <= 0;
+        navNext.hidden = !g || g.i >= g.list.length - 1;
+        countEl.hidden = !g;
+        // The next one is fetched ahead, so a step does not wait for a download.
+        if (g) { countEl.textContent = `${g.i + 1} из ${g.list.length}`; preload(g.list[g.i + 1]); }
+        else preloaded = null;
+    });
+    navPrev.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); go(-1); });
+    navNext.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); go(1); });
+    // Capture, and stopped here: the tavern swipes the last message on ← →.
+    document.addEventListener('keydown', (e) => {
+        if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || !overlay._gallery || !overlay.classList.contains('open')) return;
+        if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '')) return;
+        e.preventDefault(); e.stopPropagation();
+        go(e.key === 'ArrowLeft' ? -1 : 1);
+    }, true);
 
     // ── Bottom bar: file name, «⬇ Скачать», «Поделиться» (S3b) ──
     const fileEl = overlay.querySelector('.iig-lightbox-file');
@@ -17400,6 +18036,7 @@ function initLightbox() {
     // browser zoom, and a wheel handler would fight page scrolling).
     const imgEl = overlay.querySelector('.iig-lightbox-img');
     let sc = 1, tx = 0, ty = 0, startSc = 1, startDist = 0, sx = 0, sy = 0, panning = false, moved = false, lastTap = 0;
+    let swX = 0, swY = 0, swDx = 0, swDy = 0;
     const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
     const apply = () => { imgEl.style.transform = `translate(${tx}px,${ty}px) scale(${sc})`; };
     const resetZoom = () => { sc = 1; tx = 0; ty = 0; imgEl.style.transition = 'transform .2s'; apply(); setTimeout(() => { imgEl.style.transition = ''; }, 220); };
@@ -17411,10 +18048,11 @@ function initLightbox() {
     const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
 
     imgEl.addEventListener('touchstart', (e) => {
-        if (e.touches.length === 2) { startDist = dist(e.touches); startSc = sc; panning = false; moved = true; }
+        if (e.touches.length === 2) { startDist = dist(e.touches); startSc = sc; panning = false; moved = true; swDx = swDy = 0; }
         else if (e.touches.length === 1) {
             panning = sc > 1;                       // only drag once zoomed in
             sx = e.touches[0].clientX - tx; sy = e.touches[0].clientY - ty;
+            swX = e.touches[0].clientX; swY = e.touches[0].clientY; swDx = swDy = 0;
             moved = false;
         }
     }, { passive: true });
@@ -17429,12 +18067,23 @@ function initLightbox() {
             e.preventDefault();
             tx = e.touches[0].clientX - sx; ty = e.touches[0].clientY - sy;
             apply(); moved = true;
+        } else if (e.touches.length === 1 && sc === 1 && startDist === 0) {
+            swDx = e.touches[0].clientX - swX; swDy = e.touches[0].clientY - swY;
+            // With a list to flip, a swipe that fell short is not a tap: the view stays.
+            if (overlay._gallery && (Math.abs(swDx) > 12 || Math.abs(swDy) > 12)) moved = true;
         }
     }, { passive: false });
 
     imgEl.addEventListener('touchend', (e) => {
         if (e.touches.length === 0) {
             startDist = 0; panning = false;
+            // A sideways swipe flips; it is not a tap, so it does not close.
+            if (sc === 1 && overlay._gallery && Math.abs(swDx) > 50 && Math.abs(swDx) > Math.abs(swDy) * 1.5) {
+                const d = swDx < 0 ? 1 : -1;
+                swDx = swDy = 0; lastTap = 0;
+                go(d);
+                return;
+            }
             const now = Date.now();
             if (!moved) {
                 if (now - lastTap < 300) {          // double tap: toggle 1× / 2.5×
@@ -17508,6 +18157,7 @@ function initLightbox() {
         if (!img.closest('#chat')) return; // only chat images
         e.preventDefault(); e.stopPropagation();
         overlay._chatImg = img;
+        overlay._gallery = null;
         overlay.querySelector('.iig-lightbox-img').src = img.src;
         overlay.querySelector('.iig-lightbox-caption').textContent = img.alt || '';
         overlay.classList.add('open');

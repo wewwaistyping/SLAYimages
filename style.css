@@ -1056,6 +1056,20 @@
     background: rgba(244, 114, 182, 0.35);
 }
 
+/* Flipping through the Studio's pictures. */
+.iig-lightbox-nav {
+    position: absolute; top: 50%; transform: translateY(-50%); z-index: 3;
+    width: 44px; height: 44px; border-radius: 50%; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(20, 18, 26, 0.72); border: 1px solid rgba(244, 114, 182, 0.4); color: #f9a8d4;
+    font-size: 1em; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.iig-lightbox-nav.prev { left: max(10px, env(safe-area-inset-left)); }
+.iig-lightbox-nav.next { right: max(10px, env(safe-area-inset-right)); }
+.iig-lightbox-nav:hover { background: rgba(244, 114, 182, 0.35); }
+.iig-lightbox-nav[hidden], .iig-lightbox-count[hidden] { display: none; }
+.iig-lightbox-count { color: rgba(255, 255, 255, 0.8); font-size: 0.8em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
 .iig-lightbox-content {
     position: relative;
     max-width: 90vw;
@@ -3895,7 +3909,7 @@
 .slay-studio-ov.slay-studio-float { background: transparent; pointer-events: none; overflow: hidden; z-index: 10060; padding: 0; } /* above chat and the phone window (10050); ST popups are top-layer dialogs */
 .slay-studio-float .slay-studio { pointer-events: auto; position: fixed; margin: 0; max-width: none; min-width: 340px; min-height: 420px; resize: both; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6); }
 .slay-studio-float .slay-studio-top { cursor: move; user-select: none; touch-action: none; flex: none; }
-.slay-studio-float .slay-studio-cols { grid-template-columns: 1fr; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.slay-studio-float .slay-studio-cols { grid-template-columns: 1fr; flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
 .slay-studio-float .slay-studio-left { border-right: 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
 
 /* Whose an outfit is: short names under the card title */
@@ -4527,3 +4541,40 @@ button.slay-card-look { cursor: pointer; }
 @media (pointer: coarse) {
     .iig-settings .iig-key-toggle, .iig-settings .iig-refresh-btn { min-width: 40px; min-height: 40px; }
 }
+
+/* Наборы рефов: строка над слотами. */
+.iig-settings #slay_ref_pack { white-space: nowrap !important; text-overflow: ellipsis; }
+.iig-settings .slay-rp-hint { margin: 2px 0 8px; }
+@keyframes slay-rp-flash { from { box-shadow: 0 0 0 2px var(--slay-pink); } to { box-shadow: 0 0 0 2px transparent; } }
+.iig-refs-grid.slay-rp-flash .iig-ref-thumb-wrap { animation: slay-rp-flash 0.6s ease-out; }
+
+/* Студия: генерация, которая не нарисовалась (красная) или прервалась перезагрузкой (жёлтая). */
+.slay-studio-card.fail { border-color: rgba(220, 38, 38, 0.45); background: rgba(220, 38, 38, 0.06); }
+.slay-studio-card.fail.cut { border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.06); }
+.slay-studio-fail { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 18px 12px 8px; min-height: 130px; }
+.slay-studio-fail > i { font-size: 1.6em; color: #f87171; }
+.slay-studio-fail > b { font-size: 0.85em; color: #fca5a5; }
+.slay-studio-card.cut .slay-studio-fail > i { color: #fbbf24; }
+.slay-studio-card.cut .slay-studio-fail > b { color: #fcd34d; }
+.slay-studio-fail > span { font-size: 0.75em; opacity: 0.8; line-height: 1.4; overflow-wrap: anywhere; }
+
+/* ── Studio: «Рефы» — the settings' refs block, lent to the Studio ── */
+.slay-studio-whohd { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+.slay-studio-whohd .slay-studio-lbl { flex: 1; min-width: 0; margin-top: 0; }
+.slay-studio-whohd .slay-srp-open { display: inline-flex; align-items: center; gap: 6px; }
+.slay-srp { position: fixed; z-index: 5; pointer-events: auto; display: flex; flex-direction: column; box-sizing: border-box; background: #16161c; border: 1px solid color-mix(in srgb, var(--slay-pink) 26%, transparent); border-radius: 14px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6); overflow: hidden; color: #e8e8ee; text-shadow: none; }
+.slay-srp[data-mode="over"] { border-width: 0 0 0 1px; border-radius: 0 0 14px 0; box-shadow: -12px 0 30px rgba(0, 0, 0, 0.45); }
+.slay-srp[data-mode="full"] { border: 0; border-radius: 0; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+.slay-srp-hd { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); flex: none; min-width: 0; }
+.slay-srp-hd b { color: var(--slay-pink); white-space: nowrap; }
+.slay-srp-hd .slay-studio-sub { flex: 1; min-width: 0; }
+.slay-srp-hd .slay-srp-back { white-space: nowrap; }
+.slay-srp-hd .slay-studio-x { margin-left: 0; }
+.slay-srp-body.iig-sec-bd { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 10px 12px 14px; }
+.iig-ref-slot.slay-srp-flash { animation: slay-srp-flash 1.8s ease-out; }
+@keyframes slay-srp-flash { 0%, 45% { box-shadow: 0 0 0 2px var(--slay-pink), 0 0 18px color-mix(in srgb, var(--slay-pink) 55%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.slay-studio-chip.born { animation: slay-srp-born 1.6s ease-out; }
+@keyframes slay-srp-born { 0%, 35% { box-shadow: 0 0 0 2px var(--slay-pink), 0 0 14px color-mix(in srgb, var(--slay-pink) 60%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+/* The slots' popups and the place dialog must stay above a full-screen Studio. */
+body.slay-srp-on .iig-assign-popup, body.slay-srp-on .iig-slot-options-popup { z-index: 100004 !important; }
+body.slay-srp-on .slay-loc-dialog { z-index: 100003; }
