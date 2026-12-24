@@ -26,7 +26,7 @@
  *              which is why this project carries the same licence
  *   hydall   — style gallery
  */
-const SLAY_VERSION = '5.2.0-exp.79';
+const SLAY_VERSION = '5.2.0-exp.86';
 // Where the last press started. A click on a window's dark backdrop closes the
 // window only if the press started there too: selecting text inside and letting
 // go outside must not close it.
@@ -65,6 +65,7 @@ const slayBackdropClick = (e, ov) => e.target === ov && _slayDownAt === ov;
         shoes: 'Обувь',
         accessories: 'Аксессуары',
         hair: 'Причёска',
+        underwear: 'Бельё',
     });
     const CAT_KEYS = Object.keys(CATEGORIES);
     const TAGS = Object.freeze({
@@ -112,6 +113,8 @@ const slayBackdropClick = (e, ov) => e.target === ov && _slayDownAt === ov;
         sendOutfitDescription: true,
         sendOutfitImageBot: true,
         sendOutfitImageUser: true,
+        // «Бельё»: tell the chat model what is worn under the outfit.
+        sendUnderwear: true,
         experimentalCollage: false,
         skipDescriptionWarning: false,
         // v4.1 UX additions
@@ -752,6 +755,12 @@ const slayBackdropClick = (e, ov) => e.target === ov && _slayDownAt === ov;
             .sw-current-slot-empty { width:44px; height:44px; border-radius:8px; border:1px dashed rgba(255,255,255,0.15); background:rgba(0,0,0,0.1); display:flex; align-items:center; justify-content:center; font-size:10px; color:#555; }
             .sw-current-slot-label { font-size:10px; color:#777; text-align:center; max-width:56px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
             .sw-current-desc { font-size:11px; color:#999; margin-top:6px; line-height:1.4; max-height:60px; overflow-y:auto; }
+            .sw-current-under { color:#c9a3b8; max-height:44px; }
+            .sw-current-sep { width:1px; align-self:stretch; background:rgba(255,255,255,0.12); margin:0 2px; }
+            .sw-under-opt { margin:0 0 10px; padding:9px 11px; border:1px solid rgba(244,114,182,0.25); background:rgba(244,114,182,0.06); border-radius:10px; }
+            .sw-under-opt label { display:flex; align-items:center; gap:8px; font-size:13px; color:#ddd; cursor:pointer; }
+            .sw-under-opt input { flex:none; margin:0; }
+            .sw-under-hint { font-size:11.5px; color:#999; line-height:1.4; margin-top:5px; }
 
             .sw-upload-modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.75); z-index:200000; display:flex; align-items:flex-start; justify-content:center; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:20px; padding-top:10vh; }
             @media (max-width:600px) { .sw-upload-modal-overlay { align-items:flex-start; padding-top:40px; } .sw-upload-modal { max-height:calc(100dvh - 60px); overflow-y:auto; } }
@@ -1107,7 +1116,16 @@ const slayBackdropClick = (e, ov) => e.target === ov && _slayDownAt === ov;
                     </div></div></div>`;
         }
         h += '</div>';
+        if (swCatTab === 'underwear') {
+            h = `<div class="sw-under-opt"><label><input type="checkbox" id="sw-under-send" ${settings.sendUnderwear !== false ? 'checked' : ''}><span>Сообщать боту, что надето под одеждой</span></label>
+                <div class="sw-under-hint">Бот узнаёт про бельё текстом и должен упоминать его, только когда сцена это показывает. На картинки бельё само не уходит: ни фото, ни описание.</div></div>` + h;
+        }
         content.innerHTML = h;
+        content.querySelector('#sw-under-send')?.addEventListener('change', (e) => {
+            swGetSettings().sendUnderwear = !!e.target.checked;
+            swSave(); swUpdatePromptInjection();
+            swRenderCurrentOutfit(currentWrap, co, cn);
+        });
 
         swUpdateHiddenCount();
 
@@ -1201,11 +1219,26 @@ const slayBackdropClick = (e, ov) => e.target === ov && _slayDownAt === ov;
             }
         }
 
+        // Underwear: its own slot after a divider, never part of the outfit text.
+        const underItem = co[type]?.underwear ? swFindItem(co[type].underwear) : null;
+        if (underItem) {
+            const usrc = swGetOutfitSrc(underItem);
+            slotsHtml += `<div class="sw-current-sep"></div><div class="sw-current-slot">
+                ${usrc ? `<img src="${usrc}" class="sw-current-slot-img" alt="${esc(underItem.name)}" title="${esc(underItem.name)}" decoding="async">` : `<div class="sw-current-slot-empty" title="${esc(underItem.name)}">Б</div>`}
+                <span class="sw-current-slot-label">${esc(CATEGORIES.underwear)}</span>
+            </div>`;
+        }
+        const underDesc = swUnderwearDesc(type);
+        const underOn = swGetSettings().sendUnderwear !== false;
+        const underText = !underItem ? '' : !underDesc ? 'Под одеждой: у вещи нет описания, боту не уходит.'
+            : underOn ? `Под одеждой (только боту): ${underDesc}` : 'Под одеждой: надето, но боту не сообщается (галочка на вкладке «Бельё»).';
+
         const descText = swBuildDescription(type, cn);
         wrap.innerHTML = `
             <div class="sw-current-title">Сейчас надето (${type === 'bot' ? esc(swGroupId() ? swMemberName() : cn) : '{{user}}'})</div>
             <div class="sw-current-slots">${slotsHtml}</div>
-            ${descText ? `<div class="sw-current-desc">${esc(descText)}</div>` : ''}`;
+            ${descText ? `<div class="sw-current-desc">${esc(descText)}</div>` : ''}
+            ${underText ? `<div class="sw-current-desc sw-current-under">${esc(underText)}</div>` : ''}`;
     }
 
     // ── Build combined description from all active slots ──
@@ -1224,6 +1257,19 @@ const slayBackdropClick = (e, ov) => e.target === ov && _slayDownAt === ov;
             }
         }
         return parts.join(' ');
+    }
+
+    // Underwear is a hidden layer. It never joins the outfit description, the
+    // collage or the picture refs: only the chat model is told about it, and
+    // told to leave it out unless the scene shows it.
+    function swUnderwearDesc(type, member) {
+        const co = swGetCharOutfit(member);
+        const id = co?.[type]?.underwear || null;
+        const item = id ? swFindItem(id) : null;
+        return String(item?.description || '').trim();
+    }
+    function swUnderwearLine(who, desc) {
+        return `[UNDERWEAR — hidden layer, not visible: under the clothes ${who} is wearing: ${desc}. The outfit covers it completely. Do not mention or describe it, and keep it out of image prompts, unless the scene itself reveals it (undressing, changing clothes, sleepwear, intimacy); only then use exactly this.]`;
     }
 
     // Description choice — inline in #sw-tab-content
@@ -2459,6 +2505,7 @@ const slayBackdropClick = (e, ov) => e.target === ov && _slayDownAt === ov;
             const ctx = SillyTavern.getContext();
             if (typeof ctx.setExtensionPrompt !== 'function') { swLog('WARN', 'setExtensionPrompt not available'); return; }
             if (swGetSettings().wardrobeEnabled === false) { ctx.setExtensionPrompt(SW_PROMPT_KEY, '', 1, 0); return; }
+            const sendUnder = swGetSettings().sendUnderwear !== false;
             // Group chats: the GROUP wardrobe goes in — every member's bot outfit
             // plus the shared user outfit — never a member's single-chat outfit
             // (ST sets characterId to the speaker before GENERATION_STARTED).
@@ -2469,9 +2516,13 @@ const slayBackdropClick = (e, ov) => e.target === ov && _slayDownAt === ov;
                 for (const m of members) {
                     const desc = swBuildDescription('bot', '', m);
                     if (desc) lines.push(`[OUTFIT LOCK — keep unchanged: ${m} is currently wearing: ${desc}. Always use this exact outfit when writing image prompts for ${m}.]`);
+                    const und = sendUnder ? swUnderwearDesc('bot', m) : '';
+                    if (und) lines.push(swUnderwearLine(m, und));
                 }
                 const udesc = members.length ? swBuildDescription('user', '', members[0]) : '';
                 if (udesc) lines.push(`[OUTFIT LOCK — keep unchanged: {{user}} is currently wearing: ${udesc}. Always use this exact outfit when writing image prompts for {{user}}.]`);
+                const uund = sendUnder && members.length ? swUnderwearDesc('user', members[0]) : '';
+                if (uund) lines.push(swUnderwearLine('{{user}}', uund));
                 ctx.setExtensionPrompt(SW_PROMPT_KEY, lines.join('\n'), 1, 0);
                 swLog('INFO', `Group prompt injection: ${lines.length} outfit(s)`);
                 return;
@@ -2489,11 +2540,13 @@ const slayBackdropClick = (e, ov) => e.target === ov && _slayDownAt === ov;
                 if (desc) {
                     lines.push(`[OUTFIT LOCK \u2014 keep unchanged: ${who} is currently wearing: ${desc}. Always use this exact outfit when writing image prompts for ${who}.]`);
                 }
+                const und = sendUnder ? swUnderwearDesc(type) : '';
+                if (und) lines.push(swUnderwearLine(who, und));
             }
 
             const injectionText = lines.length > 0 ? lines.join('\n') : '';
             ctx.setExtensionPrompt(SW_PROMPT_KEY, injectionText, 1, 0);
-            if (injectionText) { swLog('INFO', `Prompt injection updated (MANDATORY depth=0): ${lines.length} outfit(s)`); }
+            if (injectionText) { swLog('INFO', `Prompt injection updated (MANDATORY depth=0): ${lines.length} line(s)`); }
             else { swLog('INFO', 'Prompt injection cleared (no active outfits)'); }
         } catch (e) { swLog('ERROR', 'Failed to update prompt injection:', e.message); }
     }
@@ -3255,12 +3308,14 @@ const slayBackdropClick = (e, ov) => e.target === ov && _slayDownAt === ov;
             const co = swGetCharOutfit(member); if (!co) return null;
             const result = {};
             for (const cat of CAT_KEYS) {
+                if (cat === 'underwear') continue;   // hidden layer, not for pictures
                 const itemId = co[type]?.[cat] || null;
                 result[cat] = itemId ? swFindItem(itemId) : null;
             }
             return result;
         },
         openModal: () => swOpenModal(),
+        closeModal: () => swCloseModal(),
         // Ref cards (saved characters and places) are PNGs built the same way.
         png: { isPng: swIsPng, readText: swPngReadText, insertText: swPngInsertText, enc: swB64EncodeUnicode, dec: swB64DecodeUnicode },
         // Location slots: same connection and retries as outfit descriptions.
@@ -4160,11 +4215,47 @@ function getCurrentCharacterRefs() {
 function getCurrentCharacterNpcs() { return getCurrentCharacterRefs().npcReferences; }
 
 // ── Ref packs: named sets of every slot of one character ──
-// The slots on screen ARE the picked pack: it carries `on` and no copy of its
-// own, the other packs keep their slots in `refs`. Picking a pack moves slots
-// in and out, so an edit always lands in the pack that is picked. Pictures on
-// disk are shared between packs and never deleted from here.
+// A pack is a saved copy of the slots (`refs`). Picking one copies it into the
+// slots and marks it `on`; after that the slots are a working copy, and the
+// pack changes only by «Сохранить в набор». Pictures on disk are shared
+// between packs and never deleted from here.
 const REF_PACK_KEYS = ['charRef', 'userRef', 'npcReferences', 'locReferences'];
+const slayRefPackCopy = (r) => { const o = {}; for (const k of REF_PACK_KEYS) if (r?.[k] !== undefined) o[k] = r[k]; return JSON.parse(JSON.stringify(o)); };
+// The packs of a store. Packs made before exp.83 kept no copy of the picked
+// one (the slots were the pack): it gets its copy here, from the slots.
+function slayRefPacksOf(store) {
+    if (!Array.isArray(store.packs)) return [];
+    for (const p of store.packs) if (p && p.on && !(p.refs && typeof p.refs === 'object')) p.refs = slayRefPackCopy(store);
+    return store.packs;
+}
+// What the slots hold, as one short text, to tell «changed» from «as saved».
+// Empty fields and the empty slots at the end of a list do not count, nor do
+// the names of the two main slots (they fill in by themselves); a picture
+// kept inside the settings is told by its length and its ends.
+function slayRefPackSig(r) {
+    const norm = (v) => {
+        if (v === null || v === undefined || v === '') return undefined;
+        if (typeof v === 'string') return v.length > 256 ? `${v.length}:${v.slice(0, 24)}:${v.slice(-24)}` : v;
+        if (Array.isArray(v)) {
+            const a = v.map(norm);
+            while (a.length && a[a.length - 1] === undefined) a.pop();
+            return a.length ? a.map(x => x === undefined ? 0 : x) : undefined;
+        }
+        if (typeof v === 'object') {
+            const o = {};
+            for (const k of Object.keys(v).sort()) { const x = norm(v[k]); if (x !== undefined) o[k] = x; }
+            return Object.keys(o).length ? o : undefined;
+        }
+        return v;
+    };
+    const main = (x) => { if (!x || typeof x !== 'object') return x; const { name, ...rest } = x; return rest; };
+    return JSON.stringify(norm({ charRef: main(r?.charRef), userRef: main(r?.userRef), npcReferences: r?.npcReferences, locReferences: r?.locReferences }) || {});
+}
+// The slots differ from the picked pack.
+function slayRefPackDirty(store) {
+    const cur = slayRefPacksOf(store).find(p => p.on);
+    return !!cur && slayRefPackSig(store) !== slayRefPackSig(cur.refs);
+}
 // Packs belong to one character: not shown in a group or with no character.
 function slayRefPacksOn() {
     try { return !SillyTavern.getContext().groupId && !!getActiveCharacterName(); } catch (_) { return false; }
@@ -4183,24 +4274,53 @@ function slayRefPackHasAny(r) {
         || (Array.isArray(r?.npcReferences) && r.npcReferences.some(n => n && String(n.name || '').trim()));
 }
 function slayRefPackSub(pack, store) {
-    const r = pack.on ? store : (pack.refs || {});
-    return `${slayRefPackFilled(r)} из 6 слотов · локаций: ${slayRefPackLocs(r)}${pack.on ? ' · выбран' : ''}`;
+    const r = pack.refs || {};
+    return `${slayRefPackFilled(r)} из 6 слотов · локаций: ${slayRefPackLocs(r)}${pack.on ? (slayRefPackDirty(store) ? ' · выбран, слоты изменены' : ' · выбран') : ''}`;
 }
-function slayRefPackPick(store, pack) {
-    const packs = Array.isArray(store.packs) ? store.packs : [];
-    if (!pack || pack.on || !packs.includes(pack)) return false;
-    const cur = packs.find(p => p.on);
-    if (cur) { cur.refs = {}; for (const k of REF_PACK_KEYS) cur.refs[k] = store[k]; }
+// The pack's copy goes into the slots. `again` = the picked one, put back.
+function slayRefPackPick(store, pack, again = false) {
+    const packs = slayRefPacksOf(store);
+    if (!pack || !packs.includes(pack) || (pack.on && !again)) return false;
     for (const p of packs) delete p.on;
-    const next = pack.refs && typeof pack.refs === 'object' ? pack.refs : {};
+    const next = slayRefPackCopy(pack.refs);
     const blank = EMPTY_REFS();
     for (const k of REF_PACK_KEYS) store[k] = next[k] || blank[k];
-    delete pack.refs;
     pack.on = true;
     return true;
 }
+function slayRefPackFlash() {
+    const grid = document.querySelector('.iig-refs-grid');
+    if (!grid) return;
+    grid.classList.remove('slay-rp-flash');
+    void grid.offsetWidth;
+    grid.classList.add('slay-rp-flash');
+    setTimeout(() => grid.classList.remove('slay-rp-flash'), 700);
+}
+// «Сохранить в набор»: the slots as they are become the picked pack.
+function slayRefPackSave() {
+    if (!slayRefPacksOn()) return;
+    const store = getCurrentCharacterRefs();
+    const cur = slayRefPacksOf(store).find(p => p.on);
+    if (!cur) return;
+    cur.refs = slayRefPackCopy(store);
+    saveSettings();
+    slayRenderRefPackRow();
+    toastr.success(`Набор «${cur.name}» обновлён`, 'SLAY Images', { timeOut: 2000 });
+}
+// «Вернуть как в наборе»: the slots go back to the picked pack's copy.
+function slayRefPackRevert() {
+    if (!slayRefPacksOn()) return;
+    const store = getCurrentCharacterRefs();
+    const cur = slayRefPacksOf(store).find(p => p.on);
+    if (!cur || !slayRefPackPick(store, cur, true)) return;
+    getCurrentCharacterRefs();   // pads the lists
+    saveSettings();
+    renderRefSlots();
+    slayRefPackFlash();
+    toastr.info(`Слоты снова как в «${cur.name}»`, 'SLAY Images', { timeOut: 2000 });
+}
 // 💾: the slots as they are become a new pack, and it is the picked one. The
-// pack picked before keeps its own copy.
+// pack picked before stays as it was last saved.
 async function slayRefPackSaveNew() {
     if (!slayRefPacksOn()) return;
     const store = getCurrentCharacterRefs();
@@ -4220,14 +4340,8 @@ async function slayRefPackSaveNew() {
     // The chat may have changed while the box was open.
     if (!slayRefPacksOn() || getCurrentCharacterRefs() !== store) return;
     if (!Array.isArray(store.packs)) store.packs = [];
-    const cur = store.packs.find(p => p.on);
-    if (cur) {
-        const copy = {};
-        for (const k of REF_PACK_KEYS) copy[k] = store[k];
-        cur.refs = JSON.parse(JSON.stringify(copy));
-    }
-    for (const p of store.packs) delete p.on;
-    store.packs.push({ name, on: true });
+    for (const p of slayRefPacksOf(store)) delete p.on;
+    store.packs.push({ name, on: true, refs: slayRefPackCopy(store) });
     saveSettings();
     slayRenderRefPackRow();
     toastr.success(`Набор «${name}» сохранён и выбран`, 'SLAY Images', { timeOut: 2200 });
@@ -4235,9 +4349,17 @@ async function slayRefPackSaveNew() {
 async function slayRefPackChosen(sel) {
     if (!slayRefPacksOn()) return;
     const store = getCurrentCharacterRefs();
-    const packs = Array.isArray(store.packs) ? store.packs : [];
+    const packs = slayRefPacksOf(store);
     const pack = packs[Number(sel.value)];
     if (!pack || pack.on) { slayRenderRefPackRow(); return; }
+    const cur = packs.find(p => p.on);
+    if (cur && slayRefPackDirty(store)) {
+        const k = await slayChoose('Слоты изменены',
+            `В слотах есть правки, которых нет в наборе «${cur.name}». Набор «${pack.name}» встанет на их место.`,
+            [{ key: 'save', label: `Сохранить в «${cur.name}» и переключить`, primary: true }, { key: 'drop', label: 'Переключить, правки не сохранять' }]);
+        if (!k || !slayRefPacksOn() || getCurrentCharacterRefs() !== store || !packs.includes(pack) || !packs.includes(cur)) { slayRenderRefPackRow(); return; }
+        if (k === 'save') cur.refs = slayRefPackCopy(store);
+    }
     // Slots that belong to no pack would simply vanish: ask first.
     if (!packs.some(p => p.on) && slayRefPackHasAny(store)) {
         const k = await slayChoose('Слоты без набора',
@@ -4249,19 +4371,14 @@ async function slayRefPackChosen(sel) {
     getCurrentCharacterRefs();   // pads the lists of an older pack
     saveSettings();
     renderRefSlots();
-    const grid = document.querySelector('.iig-refs-grid');
-    if (grid) {
-        grid.classList.remove('slay-rp-flash');
-        void grid.offsetWidth;
-        grid.classList.add('slay-rp-flash');
-        setTimeout(() => grid.classList.remove('slay-rp-flash'), 700);
-    }
+    slayRefPackFlash();
     toastr.info(`Набор «${pack.name}»`, 'SLAY Images', { timeOut: 1500 });
 }
 function slayRefPackManage() {
     if (!slayRefPacksOn()) return;
     const store = getCurrentCharacterRefs();
     if (!Array.isArray(store.packs)) store.packs = [];
+    slayRefPacksOf(store);
     slayListWindow({
         title: 'Наборы рефов',
         note: 'Порядок и имена. Удаление набора не трогает сами картинки.',
@@ -4285,13 +4402,18 @@ function slayRenderRefPackRow() {
         sel.addEventListener('change', () => { slayRefPackChosen(sel); });
         document.getElementById('slay_ref_pack_save')?.addEventListener('click', () => { slayRefPackSaveNew(); });
         document.getElementById('slay_ref_pack_manage')?.addEventListener('click', () => { slayRefPackManage(); });
+        hint?.addEventListener('click', (e) => {
+            const b = e.target.closest?.('[data-rp]');
+            if (!b) return;
+            if (b.dataset.rp === 'save') slayRefPackSave(); else if (b.dataset.rp === 'revert') slayRefPackRevert();
+        });
     }
     const on = slayRefPacksOn();
     row.style.display = on ? '' : 'none';
     if (hint) hint.style.display = on ? '' : 'none';
     if (!on) return;
     const store = getCurrentCharacterRefs();
-    const packs = Array.isArray(store.packs) ? store.packs : [];
+    const packs = slayRefPacksOf(store);
     const cur = packs.find(p => p.on) || null;
     // Rebuilt only when the list changed: this runs after every settings save,
     // and a rebuild closes the list while it is open.
@@ -4318,7 +4440,10 @@ function slayRenderRefPackRow() {
     sel.disabled = !packs.length;
     if (hint) {
         const disk = '<i class="fa-solid fa-floppy-disk"></i>';
-        const html = cur ? `Правки в слотах сами записываются в «${sanitizeForHtml(cur.name)}».`
+        const nm = cur ? sanitizeForHtml(cur.name) : '';
+        const html = cur ? (slayRefPackDirty(store)
+            ? `<span class="slay-rp-dirty">Слоты изменены, в «${nm}» это не записано.</span> <button type="button" class="slay-rp-btn on" data-rp="save">${disk} Сохранить в набор</button><button type="button" class="slay-rp-btn" data-rp="revert"><i class="fa-solid fa-rotate-left"></i> Вернуть как в наборе</button>`
+            : `Слоты как в наборе «${nm}». Набор меняется только по кнопке: поменяете слот — она появится здесь.`)
             : packs.length ? `Слоты не привязаны к набору. ${disk} сохранит их как новый.`
                 : `${disk} сохранит все слоты (лица, NPC, локации) как набор — потом между наборами можно переключаться.`;
         if (hint.dataset.html !== html) { hint.dataset.html = html; hint.innerHTML = html; }
@@ -4995,7 +5120,7 @@ function slayCountPathUses(path) {
                     if (refs.userRef && refs.userRef.imagePath === path) n++;
                     for (const npc of (refs.npcReferences || [])) if (npc && npc.imagePath === path) n++;
                     for (const loc of (refs.locReferences || [])) if (loc && loc.imagePath === path) n++;
-                    // Ref packs that are not the picked one
+                    // Ref packs: each keeps its own copy of the slots
                     for (const pk of (Array.isArray(refs.packs) ? refs.packs : [])) {
                         const r = pk && pk.refs;
                         if (!r) continue;
@@ -7784,7 +7909,7 @@ function slayScanForgetOpenChat() {
         if (ctx.groupId) return;   // group chats are never remembered
         const av = ctx.characters?.[ctx.characterId]?.avatar;
         const id = typeof ctx.getCurrentChatId === 'function' ? ctx.getCurrentChatId() : null;
-        if (av && id) slayScanStore('readwrite', st => st.delete('c|' + av + '|' + id));
+        if (av && id) for (const p of ['c|', 's|']) slayScanStore('readwrite', st => st.delete(p + av + '|' + id));
     } catch (_) { }
 }
 // Folder names on disk are the character names after the server cleaned them
@@ -7938,7 +8063,7 @@ async function slayDiskScan(progress, cancelled, ctl = {}) {
                 rq.onsuccess = () => {
                     const c = rq.result; if (!c) return;
                     const k = String(c.key);
-                    if (!keepKeys.has(k) && !noDirKeys.some(p => k.startsWith(p))) c.source.delete(c.key);
+                    if (!k.startsWith('s|') && !keepKeys.has(k) && !noDirKeys.some(p => k.startsWith(p))) c.source.delete(c.key);
                     c.continue();
                 };
             } catch (_) { }
@@ -11639,7 +11764,7 @@ function updateSectionStatuses() {
             if (has(r.userRef)) n++;
             for (let i = 0; i < 4; i++) if (has(r.npcReferences?.[i])) n++;
             const cur = slayRefPacksOn() && Array.isArray(r.packs) ? r.packs.find(p => p.on) : null;
-            if (cur) pack = ` · набор «${cur.name}»`;
+            if (cur) pack = ` · набор «${cur.name}»${slayRefPackDirty(r) ? ' (изменён)' : ''}`;
         } catch (e) { /* no chat yet */ }
         let k = 0;
         try { k = getSavedChars().length; } catch (e) { /* library not ready */ }
@@ -11876,7 +12001,12 @@ function createSettingsUI() {
                         <div id="slay_cleanup_open" class="menu_button" style="width:100%;"><i class="fa-solid fa-broom"></i> Уборка картинок</div>
                         <p class="hint">Покажет, сколько картинок SLAY лежит на диске и какие из них больше нигде не используются. Удаляется только то, что вы сами отметите.</p>
                         <div class="iig-subhead">Отладка</div>
-                        <div id="slay_export_logs" class="menu_button" style="width:100%;"><i class="fa-solid fa-download"></i> Экспорт логов</div>`;
+                        <div id="slay_export_logs" class="menu_button" style="width:100%;"><i class="fa-solid fa-download"></i> Экспорт логов</div>
+                        <div id="slay_tut_again">
+                            <div class="iig-subhead">Туториал</div>
+                            <div id="slay_tut_restart" class="menu_button" style="width:100%;"><i class="fa-solid fa-graduation-cap"></i> <span>Пройти туториал заново</span></div>
+                            <div class="slay-tut-chips" id="slay_tut_chips"></div>
+                        </div>`;
 
     const html = `
     <div class="inline-drawer">
@@ -11941,6 +12071,7 @@ function createSettingsUI() {
     renderRefSlots();
     renderRecentRefsRibbon();
     updateSectionStatuses();
+    slayTutRefresh();
 
     // Saved-character library: collapsed by default so it doesn't push the ref
     // slots down, but the counter on the button shows it has something in it.
@@ -16003,6 +16134,74 @@ function slayStudioSave() {
     const ctx = SillyTavern.getContext();
     try { (ctx.saveMetadataDebounced || ctx.saveMetadata)?.(); } catch (e) { iigLog('WARN', 'studio save failed:', e?.message); }
 }
+// The Studio lists of this character's other chats. A chat file is read once
+// and remembered in the browser (the cleanup's store, keys «s|…»); it is read
+// again only after it changed. Nothing is ever written to those chats.
+// → { chats: [{ id, items }] newest first, failed } or null (no list).
+async function slayStudioOtherChats(step = () => { }, alive = () => true) {
+    const ctx = SillyTavern.getContext();
+    if (ctx.groupId) return null;
+    const c = ctx.characters?.[ctx.characterId];
+    if (!c?.avatar) return null;
+    const post = (url, body) => slayFetchText(url, { method: 'POST', headers: ctx.getRequestHeaders(), body: JSON.stringify(body) }, 45000);
+    let list = null;
+    try { const r = await post('/api/characters/chats', { avatar_url: c.avatar }); list = r.ok ? JSON.parse(r.text) : null; } catch (_) { list = null; }
+    if (!Array.isArray(list)) return null;
+    const here = String(typeof ctx.getCurrentChatId === 'function' ? ctx.getCurrentChatId() || '' : '');
+    const pre = 's|' + c.avatar + '|';
+    const jobs = [];
+    for (const ch of list) {
+        if (!ch) continue;
+        const id = String(ch.file_id || String(ch.file_name || '').replace(/\.jsonl$/i, ''));
+        if (!id || id === here) continue;
+        jobs.push({ id, key: pre + id, ver: ch.last_mes && ch.file_size ? `${ch.last_mes}|${ch.file_size}` : '' });
+    }
+    const mem = new Map();
+    const db = await slayScanDb();
+    if (db) await new Promise((resolve) => {
+        try {
+            const st = db.transaction('c', 'readonly').objectStore('c');
+            const range = IDBKeyRange.bound(pre, pre + '\uffff');
+            const kq = st.getAllKeys(range), vq = st.getAll(range);
+            vq.onsuccess = () => { (kq.result || []).forEach((k, i) => mem.set(String(k), vq.result[i])); resolve(); };
+            vq.onerror = () => resolve();
+        } catch (_) { resolve(); }
+    });
+    // Most pictures keep the same text as idea and prompt: stored once.
+    const slim = (x, i) => ({ id: String(x.id || 'x' + i), path: String(x.path), prompt: String(x.prompt || ''), ...(x.idea === x.prompt ? { eq: 1 } : { idea: String(x.idea || '') }), who: x.who && typeof x.who === 'object' ? x.who : {}, ar: String(x.ar || ''), at: Number(x.at) || 0, ...(x.model ? { model: String(x.model) } : {}) });
+    const whole = (x) => ({ ...x, idea: x.eq ? x.prompt : (x.idea || '') });
+    const chats = [];
+    let done = 0, failed = 0;
+    step(0, jobs.length);
+    await slayPool(jobs, 3, async (j) => {
+        if (!alive()) return;
+        const m = j.ver ? mem.get(j.key) : null;
+        let items = m && m.ver === j.ver && Array.isArray(m.items) ? m.items : null;
+        if (!items) {
+            try {
+                const r = await post('/api/chats/get', { ch_name: c.name, file_name: j.id, avatar_url: c.avatar });
+                // ST answers «{}» when it could not read the file.
+                if (r.ok && r.text && !/^\s*\{\s*\}\s*$/.test(r.text)) {
+                    items = [];
+                    if (r.text.includes('"slay_studio"')) {
+                        const arr = JSON.parse(r.text);
+                        const raw = Array.isArray(arr) ? arr[0]?.chat_metadata?.slay_studio : null;
+                        if (Array.isArray(raw)) items = raw.filter(x => x && typeof x.path === 'string' && x.path && !x.hidden && !x.trash).map(slim);
+                    }
+                    if (j.ver) slayScanStore('readwrite', st => st.put({ ver: j.ver, items }, j.key));
+                } else failed++;
+            } catch (_) { failed++; }
+        }
+        if (items?.length) chats.push({ id: j.id, items: items.map(whole) });
+        step(++done, jobs.length);
+    });
+    // Records of chats that are gone (or of the one open now) are dropped.
+    const keep = new Set(jobs.map(j => j.key));
+    for (const k of mem.keys()) if (!keep.has(k)) slayScanStore('readwrite', st => st.delete(k));
+    const last = (ch) => ch.items.reduce((a, x) => Math.max(a, x.at || 0), 0);
+    chats.sort((a, b) => last(b) - last(a));
+    return { chats, failed };
+}
 
 // Who can be in frame: from the current ref set (group: every member).
 function slayStudioWhoOptions() {
@@ -16736,7 +16935,7 @@ function openSlayStudio() {
             <div class="slay-studio-note" data-zone="cost"></div>
           </div>
           <div class="slay-studio-right">
-            <div class="slay-studio-reshead"><div class="slay-studio-lbl" data-zone="rescount"></div><button type="button" class="slay-studio-mini" data-act="less" data-zone="lesstop" title="Оставить в списке последние 10. Сами картинки никуда не денутся" hidden>Свернуть</button><button type="button" class="slay-studio-mini" data-act="pick">Выбрать</button></div>
+            <div class="slay-studio-reshead"><div class="slay-studio-lbl" data-zone="rescount"></div><button type="button" class="slay-studio-mini" data-act="less" data-zone="lesstop" title="Оставить в списке последние 10. Сами картинки никуда не денутся" hidden>Свернуть</button><button type="button" class="slay-studio-mini" data-act="other" data-zone="otherbtn" title="Картинки Студии из других чатов этого персонажа">Другие чаты</button><button type="button" class="slay-studio-mini" data-act="pick">Выбрать</button></div>
             <div class="slay-studio-chips" data-zone="resfilter"></div>
             <div class="slay-studio-res" data-zone="res"></div>
             <div class="slay-studio-pickbar" data-zone="pickbar" hidden></div>
@@ -17190,7 +17389,10 @@ function openSlayStudio() {
     // only on its own button.
     let addMenu = false, addRecent = false;
     let freshSince = Date.now();
-    const inFilter = (x) => resFilter === 'hid' ? !!x.hidden : !x.hidden && (resFilter === 'all' || (resFilter === 'sent') === !!x.sent);
+    // Deleted pictures wait in the bin: the record stays in the list with the time
+    // in `trash`, the file stays on the disk until the bin is emptied.
+    const inFilter = (x) => resFilter === 'bin' ? !!x.trash : !x.trash && (resFilter === 'hid' ? !!x.hidden : !x.hidden && (resFilter === 'all' || (resFilter === 'sent') === !!x.sent));
+    const inView = () => { const l = slayStudioItems(false).filter(inFilter); return resFilter === 'bin' ? l.sort((a, b) => a.trash - b.trash) : l; };
     const pickedIds = new Set();
     // The grid shows small previews (480 px), made as a card scrolls into
     // view; the picture itself opens on a click. Until the preview is ready
@@ -17218,37 +17420,139 @@ function openSlayStudio() {
             } else if (cardIo) cardIo.observe(img); else load(img);
         }
     };
+    // «Другие чаты»: the Studio pictures of this character's other chats, one
+    // foldable row per chat. Looking only: nothing there can be hidden or deleted.
+    let other = null, otherKept = null;
+    const otherItem = (card) => card?.dataset.oc ? other?.chats.find(c => c.id === card.dataset.oc)?.items.find(x => x.id === card.dataset.id) || null : null;
+    const drawOther = () => {
+        const o = other;
+        $z('lesstop').hidden = true;
+        ov.querySelector('[data-act="pick"]').hidden = true;
+        $z('resfilter').hidden = true;
+        $z('pickbar').hidden = true;
+        const busyN = _studio.busyBy[slayStudioChatKey()] || 0;
+        const note = busyN ? '<div class="slay-studio-more"><span><i class="fa-solid fa-spinner fa-spin"></i> Рисую… Новая картинка появится в студии этого чата.</span></div>' : '';
+        if (o.state === 'load') {
+            $z('rescount').textContent = o.total ? `Другие чаты · читаю ${o.done} из ${o.total}…` : 'Другие чаты · собираю список…';
+            $z('res').innerHTML = note + '<div class="slay-studio-empty"><i class="fa-solid fa-spinner fa-spin"></i> Читаю чаты этого персонажа…<br>Большие чаты читаются дольше. Во второй раз будет сразу.</div>';
+            return;
+        }
+        if (o.state === 'err') {
+            $z('rescount').textContent = 'Другие чаты';
+            $z('res').innerHTML = note + '<div class="slay-studio-empty">Список чатов не загрузился. Нажми «Другие чаты» ещё раз.</div>';
+            return;
+        }
+        const total = o.chats.reduce((a, c) => a + c.items.length, 0);
+        const lost = o.failed ? ` · не прочиталось чатов: ${o.failed}` : '';
+        $z('rescount').textContent = total
+            ? `Другие чаты · ${total} ${slayPlural(total, 'картинка', 'картинки', 'картинок')} в ${o.chats.length} ${slayPlural(o.chats.length, 'чате', 'чатах', 'чатах')}${lost}`
+            : 'Другие чаты' + lost;
+        if (!total) { $z('res').innerHTML = note + '<div class="slay-studio-empty">В других чатах этого персонажа картинок Студии нет.</div>'; return; }
+        const showModel = getSettings().studioModelBadge !== false;
+        const canEdit = slayCanEditImage();
+        $z('res').innerHTML = note + o.chats.map((c) => {
+            const open = o.open.has(c.id);
+            const n = c.items.length;
+            const at = c.items.reduce((a, x) => Math.max(a, x.at || 0), 0);
+            const head = `<button type="button" class="slay-studio-och${open ? ' on' : ''}" data-och="${esc(c.id)}" title="${esc(c.id)}"><i class="fa-solid fa-chevron-right"></i><span class="t">${esc(c.id)}</span><span class="n">${n}${at ? ' · ' + new Date(at).toLocaleDateString() : ''}</span></button>`;
+            if (!open) return head;
+            const lim = o.shown.get(c.id) || 10;
+            const rest = Math.max(0, n - lim);
+            const more = rest ? `<div class="slay-studio-more"><span>Показаны последние ${lim} из ${n}</span><button type="button" class="slay-studio-btn" data-ochmore="${esc(c.id)}">Ещё ${Math.min(10, rest)}</button><button type="button" class="slay-studio-btn" data-ochall="${esc(c.id)}">Все ${n}</button></div>` : '';
+            return head + c.items.slice(rest).reverse().map(it => `
+            <div class="slay-studio-card" data-id="${esc(it.id)}" data-oc="${esc(c.id)}">
+              <div class="slay-studio-imgw">
+                ${cardImg(it)}
+                ${showModel && it.model ? `<span class="slay-studio-model" title="Нарисовано: ${esc(it.model)}">${esc(it.model)}</span>` : ''}
+              </div>
+              <div class="slay-studio-cap">${cardCap(it)}</div>
+              <div class="slay-studio-acts">
+                <button type="button" data-card="chat" title="Картинка скопируется в студию этого чата и встанет в чат">В чат</button>
+                <button type="button" data-card="ref">Сделать рефом</button>
+                ${canEdit ? '<button type="button" data-card="edit"><i class="fa-solid fa-wand-magic-sparkles"></i> Правка</button>' : ''}
+                <button type="button" data-card="again" title="Нарисовать ещё раз по этому же промпту (платный запрос). Новая картинка появится в студии этого чата"><i class="fa-solid fa-rotate-right"></i></button>
+                <button type="button" data-card="reuse" title="${/^🪄/.test(String(it.idea || '')) ? 'Скопировать текст правки' : 'Вернуть идею и промпт в поля слева (и скопировать промпт)'}"><i class="fa-solid fa-copy"></i></button>
+                <button type="button" data-card="dl" title="Скачать"><i class="fa-solid fa-download"></i></button>
+              </div>
+            </div>`).join('') + more;
+        }).join('');
+    };
+    const openOther = async () => {
+        const o = other = { state: 'load', done: 0, total: 0, chats: [], failed: 0, open: new Set(), shown: new Map() };
+        pickMode = false; pickedIds.clear();
+        drawResults();
+        const key = slayStudioChatKey();
+        const live = () => other === o && ov.isConnected && slayStudioChatKey() === key;
+        let got = null;
+        try { got = await slayStudioOtherChats((d, n) => { o.done = d; o.total = n; if (live()) $z('rescount').textContent = `Другие чаты · читаю ${d} из ${n}…`; }, live); } catch (e) { iigLog('WARN', 'other chats:', e?.message); }
+        if (!live()) return;
+        if (!got) o.state = 'err';
+        else {
+            const seen = new Set(slayStudioItems(false).map(x => x.path));
+            o.chats = got.chats.map(c => ({ id: c.id, items: c.items.filter(x => !seen.has(x.path) && seen.add(x.path)) })).filter(c => c.items.length);
+            o.state = 'ready'; o.failed = got.failed;
+            if (o.chats.length === 1) o.open.add(o.chats[0].id);
+        }
+        drawResults();
+    };
+    // A picture from another chat is copied before it goes into this one: each
+    // chat keeps its own file, so deleting it there cannot break it here.
+    const adoptOther = async (src) => {
+        const key = slayStudioChatKey();
+        try {
+            const r = await fetch(String(src.path).split('/').map(encodeURIComponent).join('/'));
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            const blob = await r.blob();
+            const dataUrl = await new Promise((resolve, reject) => { const fr = new FileReader(); fr.onload = () => resolve(fr.result); fr.onerror = () => reject(fr.error || new Error('read failed')); fr.readAsDataURL(blob); });
+            const path = await saveImageToFile(dataUrl, { source: 'studio-copy' });
+            if (slayStudioChatKey() !== key) return null;
+            const item = { id: swUid('st'), path, prompt: src.prompt || '', idea: src.idea || '', ar: src.ar || '', who: src.who || {}, at: Date.now(), sent: false, ...(src.model ? { model: src.model } : {}) };
+            slayStudioItems().push(item);
+            slayStudioSave();
+            return item;
+        } catch (e) { toastr.error('Не получилось скопировать картинку: ' + (e?.message || e), 'Студия', { timeOut: 6000 }); return null; }
+    };
     const drawResults = () => { drawResultsHtml(); loadCards(); };
     const drawResultsHtml = () => {
+        const ob = $z('otherbtn');
+        ob.hidden = !!SillyTavern.getContext().groupId || pickMode;
+        ob.classList.toggle('on', !!other);
+        ob.textContent = other ? '← Этот чат' : 'Другие чаты';
+        if (other) { drawOther(); return; }
         const every = slayStudioItems(false);
-        const all = every.filter(x => !x.hidden);
-        const hidN = every.length - all.length;
-        if (resFilter === 'hid' && !hidN) resFilter = 'all';
+        const kept = every.filter(x => !x.trash);
+        const all = kept.filter(x => !x.hidden);
+        const hidN = kept.length - all.length, binN = every.length - kept.length;
+        if ((resFilter === 'hid' && !hidN) || (resFilter === 'bin' && !binN)) resFilter = 'all';
+        const binView = resFilter === 'bin';
         $z('lesstop').hidden = true;
         const busyN = _studio.busyBy[slayStudioChatKey()] || 0;
         const busy = Array.from({ length: busyN }, () => '<div class="slay-studio-card busy"><div class="slay-studio-spin"><i class="fa-solid fa-spinner fa-spin"></i> рисую…</div></div>').join('');
         const sentN = all.filter(x => x.sent).length;
         if (!every.length) { pickMode = false; resFilter = 'all'; }
         for (const id of [...pickedIds]) if (!every.some(x => x.id === id)) pickedIds.delete(id);
-        $z('rescount').textContent = every.length
+        $z('rescount').textContent = binView
+            ? `Корзина · ${binN} ${slayPlural(binN, 'картинка', 'картинки', 'картинок')} · файлы пока на диске`
+            : kept.length
             ? `Результаты · ${all.length} ${slayPlural(all.length, 'картинка', 'картинки', 'картинок')}${hidN ? ` · скрыто ${hidN}` : ''} · в чат уходят только по кнопке`
             : 'Результаты — только здесь, пока сама не отправишь в чат';
-        ov.querySelector('[data-act="pick"]').hidden = !every.length;
+        if (!binView && !kept.length) pickMode = false;
+        ov.querySelector('[data-act="pick"]').hidden = !binView && !kept.length;
         ov.querySelector('[data-act="pick"]').textContent = pickMode ? 'Отмена' : 'Выбрать';
         const mixed = !!sentN && sentN !== all.length;
         if (!mixed && (resFilter === 'free' || resFilter === 'sent')) resFilter = 'all';
-        $z('resfilter').hidden = !mixed && !hidN;
-        $z('resfilter').innerHTML = [['all', `Все ${all.length}`], ...(mixed ? [['free', `Не в чате ${all.length - sentN}`], ['sent', `В чате ${sentN}`]] : []), ...(hidN ? [['hid', `Скрытые ${hidN}`]] : [])]
+        $z('resfilter').hidden = !mixed && !hidN && !binN;
+        $z('resfilter').innerHTML = [['all', `Все ${all.length}`], ...(mixed ? [['free', `Не в чате ${all.length - sentN}`], ['sent', `В чате ${sentN}`]] : []), ...(hidN ? [['hid', `Скрытые ${hidN}`]] : []), ...(binN ? [['bin', `<i class="fa-solid fa-trash"></i> Корзина ${binN}`]] : [])]
             .map(([k, l]) => `<button type="button" class="slay-studio-chip${resFilter === k ? ' on' : ''}" data-rf="${k}">${l}</button>`).join('');
         const bar = $z('pickbar');
         bar.hidden = !pickMode;
         if (pickMode) bar.innerHTML = `
             <div class="slay-studio-chips"><button type="button" class="slay-studio-chip" data-pk="all">Все</button><button type="button" class="slay-studio-chip" data-pk="free">Все, кроме тех, что в чате</button><button type="button" class="slay-studio-chip" data-pk="none">Снять</button></div>
-            <div class="slay-studio-pickrow"><span>Выбрано: <b>${pickedIds.size}</b></span><button type="button" class="slay-studio-btn" data-pk="hide" title="${resFilter === 'hid' ? 'Вернуть в общий список' : 'Убрать из списка. Файлы остаются на диске'}"><i class="fa-solid ${resFilter === 'hid' ? 'fa-eye' : 'fa-eye-slash'}"></i> ${resFilter === 'hid' ? 'Вернуть' : 'Скрыть'}</button><button type="button" class="slay-studio-btn del" data-pk="del"><i class="fa-solid fa-trash"></i> Удалить</button></div>`;
-        const items = every.filter(inFilter);
+            <div class="slay-studio-pickrow"><span>Выбрано: <b>${pickedIds.size}</b></span><button type="button" class="slay-studio-btn" data-pk="hide" title="${binView ? 'Вернуть из корзины' : resFilter === 'hid' ? 'Вернуть в общий список' : 'Убрать из списка. Файлы остаются на диске'}"><i class="fa-solid ${binView ? 'fa-rotate-left' : resFilter === 'hid' ? 'fa-eye' : 'fa-eye-slash'}"></i> ${binView || resFilter === 'hid' ? 'Вернуть' : 'Скрыть'}</button><button type="button" class="slay-studio-btn del" data-pk="del" title="${binView ? 'Удалить с диска, вернуть будет нельзя' : 'Убрать в корзину студии'}"><i class="fa-solid fa-trash"></i> ${binView ? 'Удалить навсегда' : 'Удалить'}</button></div>`;
+        const items = inView();
         const fails = slayStudioFailSync().filter(f => (f.state === 'fail' || f.state === 'cut') && (resFilter === 'all' || resFilter === 'free'));
         if (!items.length && !busyN && !fails.length) {
-            $z('res').innerHTML = every.length
+            $z('res').innerHTML = kept.length
                 ? '<div class="slay-studio-empty">В этом фильтре пусто.</div>'
                 : '<div class="slay-studio-empty">Здесь появятся картинки.<br>Они хранятся в студии этого чата, пока не удалишь.</div>';
             return;
@@ -17285,6 +17589,20 @@ function openSlayStudio() {
                 <button type="button" data-card="drop" title="Убрать из списка"><i class="fa-solid fa-xmark"></i> Убрать</button>
               </div>
             </div>`).join('');
+        if (binView) {
+            $z('res').innerHTML = `<div class="slay-studio-more slay-studio-binbar"><span>Удалённые картинки ждут здесь. С диска они уйдут, только когда очистишь корзину.</span><button type="button" class="slay-studio-btn del" data-act="binempty"><i class="fa-solid fa-trash"></i> Очистить корзину</button></div>`
+                + items.slice(rest).reverse().map(it => `
+            <div class="slay-studio-card" data-id="${esc(it.id)}">
+              <div class="slay-studio-imgw">${cardImg(it)}</div>
+              <div class="slay-studio-cap">${it.sent ? '✓ в чате · ' : ''}${cardCap(it)}</div>
+              <div class="slay-studio-acts">
+                <button type="button" data-card="unbin"><i class="fa-solid fa-rotate-left"></i> Вернуть</button>
+                <button type="button" data-card="dl" title="Скачать"><i class="fa-solid fa-download"></i></button>
+                <button type="button" class="del" data-card="wipe" title="Удалить с диска, вернуть будет нельзя"><i class="fa-solid fa-trash"></i> Удалить навсегда</button>
+              </div>
+            </div>`).join('') + more;
+            return;
+        }
         $z('res').innerHTML = busy + failHtml + items.slice(rest).reverse().map(it => `
             <div class="slay-studio-card" data-id="${esc(it.id)}">
               <div class="slay-studio-imgw">
@@ -17300,7 +17618,7 @@ function openSlayStudio() {
                 <button type="button" data-card="again" title="Нарисовать ещё раз по этому же промпту (платный запрос)"><i class="fa-solid fa-rotate-right"></i></button>
                 <button type="button" data-card="reuse" title="${/^🪄/.test(String(it.idea || '')) ? 'Скопировать текст правки' : 'Вернуть идею и промпт в поля слева (и скопировать промпт)'}"><i class="fa-solid fa-copy"></i></button>
                 <button type="button" data-card="dl" title="Скачать"><i class="fa-solid fa-download"></i></button>
-                <button type="button" class="del" data-card="del" title="Удалить из студии и с диска"><i class="fa-solid fa-trash"></i> Удалить</button>
+                <button type="button" class="del" data-card="del" title="Убрать в корзину студии"><i class="fa-solid fa-trash"></i> Удалить</button>
               </div>
             </div>`).join('') + more;
     };
@@ -17308,8 +17626,9 @@ function openSlayStudio() {
     $z('res').addEventListener('mouseover', (e) => {
         const cap = e.target.closest?.('.slay-studio-cap');
         if (!cap || cap.title) return;
-        const id = cap.closest('.slay-studio-card')?.dataset.id;
-        const it = id ? slayStudioItems(false).find(x => x.id === id) || slayStudioFails(false).find(x => x && x.id === id) : null;
+        const card = cap.closest('.slay-studio-card');
+        const id = card?.dataset.id;
+        const it = otherItem(card) || (id ? slayStudioItems(false).find(x => x.id === id) || slayStudioFails(false).find(x => x && x.id === id) : null);
         if (it?.prompt) cap.title = it.prompt;
     });
 
@@ -17433,42 +17752,60 @@ function openSlayStudio() {
         if (ov.isConnected) drawLeft();
     };
 
-    // Many pictures at once: out of the Studio now, off the disk when the
-    // «вернуть» toast is gone. A picture already in the chat keeps its file.
-    const bulkDelete = async () => {
-        const items = slayStudioItems(false);
-        const doomed = items.filter(x => pickedIds.has(x.id));
-        if (!doomed.length) { toastr.info('Ничего не выбрано', 'Студия'); return; }
-        const sentN = doomed.filter(x => x.sent).length;
-        const n = doomed.length;
-        const what = `${n} ${slayPlural(n, 'картинку', 'картинки', 'картинок')}`;
-        if (!(await slayConfirm(`Удалить из студии ${what}?<br><br>Файлы удалятся с диска.${sentN ? ` ${sentN} из них уже в чате: они пропадут только из студии, а в чате и на диске останутся.` : ''}`))) return;
-        const chatKey = slayStudioChatKey();
-        const chatText = sentN ? slayStudioChatText() : null;
-        const inChat = new Set(doomed.filter(x => slayStudioInChat(x, chatText)));
-        for (const x of doomed) { const i = items.indexOf(x); if (i >= 0) items.splice(i, 1); }
+    // «Удалить»: into the bin. Nothing leaves the disk, so nothing is asked.
+    let binNote = null;
+    const toBin = (list) => {
+        if (!list.length) { toastr.info('Ничего не выбрано', 'Студия'); return; }
+        const key = slayStudioChatKey(), at = Date.now(), ids = new Set(list.map(x => x.id));
+        for (const x of list) x.trash = at;
         slayStudioSave();
         pickedIds.clear(); pickMode = false;
         if (ov.isConnected) drawResults();
-        let state = 'wait';
-        const finalize = () => {
-            if (state !== 'wait') return;
-            state = 'gone';
-            for (const x of doomed) if (!inChat.has(x)) slayDeleteStoredImage(x.path).catch(() => { });
-        };
-        const undo = () => {
-            if (state !== 'wait') return;
-            if (slayStudioChatKey() !== chatKey) { toastr.warning('Чат уже другой, вернуть не получится', 'Студия'); return; }
-            state = 'undone';
-            const list = slayStudioItems();
-            list.push(...doomed);
-            list.sort((a, b) => (a.at || 0) - (b.at || 0));
-            slayStudioSave();
-            if (ov.isConnected) drawResults();
-            toastr.success('Вернула на место', 'Студия', { timeOut: 2000 });
-        };
-        toastr.info(`Убрано: ${what}. Нажми сюда, чтобы вернуть — есть 8 секунд.`, 'Студия', { timeOut: 8000, extendedTimeOut: 0, onclick: undo, onHidden: finalize });
-        setTimeout(finalize, 15000);
+        const n = list.length;
+        // One note at a time: deleting in a row must not cover the window with them.
+        try { binNote?.remove?.(); } catch (_) { }
+        binNote = toastr.info(`${n === 1 ? 'Картинка в корзине' : `В корзине: ${n} ${slayPlural(n, 'картинка', 'картинки', 'картинок')}`}. Нажми сюда, чтобы вернуть.`, 'Студия', { timeOut: 5000, onclick: () => {
+            if (slayStudioChatKey() !== key) { toastr.warning('Чат уже другой. Картинка лежит в корзине студии того чата', 'Студия'); return; }
+            fromBin(slayStudioItems(false).filter(x => ids.has(x.id) && x.trash));
+        } });
+    };
+    const fromBin = (list) => {
+        if (!list.length) { toastr.info('Возвращать нечего', 'Студия', { timeOut: 2000 }); return; }
+        for (const x of list) delete x.trash;
+        slayStudioSave();
+        pickedIds.clear(); pickMode = false;
+        _studioRedraw?.();
+        toastr.success(list.length === 1 ? 'Вернула на место' : `Вернула: ${list.length}`, 'Студия', { timeOut: 2000 });
+    };
+    // Out of the bin for good. A picture standing in the chat keeps its file.
+    const wipe = async (list, { one = false } = {}) => {
+        if (!list.length) { toastr.info('Ничего не выбрано', 'Студия'); return; }
+        const st = getSettings(), key = slayStudioChatKey(), n = list.length;
+        const chatText = list.some(x => x.sent) ? slayStudioChatText() : null;
+        const stay = list.filter(x => slayStudioInChat(x, chatText)).length;
+        if (!one || st.studioDelNoWarn !== true) {
+            const what = `${n} ${slayPlural(n, 'картинку', 'картинки', 'картинок')}`;
+            const text = one
+                ? (stay ? 'Убрать картинку из студии совсем?<br><br>Она стоит в чате, поэтому в чате и на диске останется.' : 'Удалить картинку навсегда?<br><br>Файл удалится <b>с диска</b>, вернуть его будет нельзя.')
+                : `Удалить навсегда ${what}?<br><br>Файлы удалятся <b>с диска</b>, вернуть их будет нельзя.${stay ? ` Из них в чате: ${stay}. Эти пропадут только из студии, а в чате и на диске останутся.` : ''}`;
+            const k = await slayChoose(one ? 'Удаление' : 'Корзина', text, [{ key: 'y', label: 'Удалить навсегда', danger: true }],
+                { html: true, confirm: true, ...(one ? { check: 'Больше не предупреждать', onCheck: (v) => { if (v) { st.studioDelNoWarn = true; saveSettings(); const c = document.getElementById('slay_studio_del_warn'); if (c) c.checked = false; } } } : {}) });
+            if (k !== 'y') return;
+        }
+        if (slayStudioChatKey() !== key) return;
+        // Only what is still in the bin: the question could have stood open for a while.
+        const items = slayStudioItems(false), ids = new Set(list.map(x => x.id));
+        const doomed = items.filter(x => ids.has(x.id) && x.trash);
+        const text = doomed.some(x => x.sent) ? slayStudioChatText() : null;
+        const files = doomed.filter(x => !slayStudioInChat(x, text)).map(x => x.path);
+        for (const x of doomed) items.splice(items.indexOf(x), 1);
+        slayStudioSave();
+        pickedIds.clear(); pickMode = false;
+        _studioRedraw?.();
+        // The same file may stand in another record of this Studio.
+        const left = new Set(items.map(x => x.path));
+        await slayPool([...new Set(files)].filter(p => !left.has(p)), 4, async (p) => { await slayDeleteStoredImage(p); });
+        if (!one) toastr.success(`Удалено навсегда: ${doomed.length}`, 'Студия', { timeOut: 2500 });
     };
 
     const onClick = async (e) => {
@@ -17490,13 +17827,32 @@ function openSlayStudio() {
             return;
         }
         const big = e.target.closest?.('.slay-studio-card:not(.pick) img[data-full]');
-        if (big) { slayLightboxOpen(big.dataset.full, slayStudioItems(false).filter(inFilter).map(x => x.path).reverse()); return; }
-        const t = e.target.closest('[data-act],[data-task],[data-who],[data-ctx],[data-via],[data-xact],[data-xref],[data-rf],[data-pk],[data-pickid],[data-card]');
+        if (big) {
+            const oc = big.closest('.slay-studio-card')?.dataset.oc;
+            const list = oc ? (other?.chats.find(c => c.id === oc)?.items || []) : inView();
+            slayLightboxOpen(big.dataset.full, list.map(x => x.path).reverse());
+            return;
+        }
+        const t = e.target.closest('[data-act],[data-task],[data-who],[data-ctx],[data-via],[data-xact],[data-xref],[data-rf],[data-pk],[data-pickid],[data-card],[data-och],[data-ochmore],[data-ochall]');
         if (!t) { if (slayBackdropClick(e, ov)) close(); return; }
         if (t.dataset.act === 'close') { close(); return; }
         if (t.dataset.act === 'refs') { srp.toggle(); return; }
         if (t.dataset.act === 'clean') { openSlayCleanup(); return; }
+        if (t.dataset.act === 'binempty') { await wipe(slayStudioItems(false).filter(x => x.trash)); return; }
         if (t.dataset.act === 'pick') { pickMode = !pickMode; pickedIds.clear(); drawResults(); return; }
+        if (t.dataset.act === 'other') {
+            if (other) { otherKept = other.state === 'ready' ? other : null; other = null; drawResults(); }
+            else if (otherKept) { other = otherKept; drawResults(); }
+            else openOther();
+            return;
+        }
+        if (other && (t.dataset.och || t.dataset.ochmore || t.dataset.ochall)) {
+            const id = t.dataset.och || t.dataset.ochmore || t.dataset.ochall;
+            if (t.dataset.och) { if (other.open.has(id)) other.open.delete(id); else other.open.add(id); }
+            else other.shown.set(id, t.dataset.ochall ? Infinity : (other.shown.get(id) || 10) + 10);
+            drawResults();
+            return;
+        }
         if (t.dataset.rf) { resFilter = t.dataset.rf; pickedIds.clear(); shownN = 10; drawResults(); return; }
         if (t.dataset.act === 'more') { shownN = Math.max(shownN, slayStudioItems(false).filter(inFilter).filter(x => (x.at || 0) >= freshSince).length) + 10; drawResults(); return; }
         if (t.dataset.act === 'moreall') { shownN = Infinity; drawResults(); return; }
@@ -17511,9 +17867,10 @@ function openSlayStudio() {
         }
         if (t.dataset.pk) {
             const all = slayStudioItems(false);
-            if (t.dataset.pk === 'del') { await bulkDelete(); return; }
+            const sel = all.filter(x => pickedIds.has(x.id));
+            if (t.dataset.pk === 'del') { if (resFilter === 'bin') await wipe(sel); else toBin(sel); return; }
+            if (t.dataset.pk === 'hide' && resFilter === 'bin') { if (sel.length) fromBin(sel); else toastr.info('Ничего не выбрано', 'Студия'); return; }
             if (t.dataset.pk === 'hide') {
-                const sel = all.filter(x => pickedIds.has(x.id));
                 if (!sel.length) { toastr.info('Ничего не выбрано', 'Студия'); return; }
                 const hide = resFilter !== 'hid';
                 for (const x of sel) { if (hide) x.hidden = true; else delete x.hidden; }
@@ -17642,10 +17999,12 @@ function openSlayStudio() {
             return;
         }
         if (t.dataset.card) {
-            const id = t.closest('.slay-studio-card')?.dataset.id;
+            const card = t.closest('.slay-studio-card');
+            const id = card?.dataset.id;
             const items = slayStudioItems(false);
             const fails = slayStudioFails(false);
-            const item = items.find(x => x.id === id) || fails.find(x => x && x.id === id && (x.state === 'fail' || x.state === 'cut'));
+            const far = otherItem(card);
+            const item = far || (card?.dataset.oc ? null : items.find(x => x.id === id) || fails.find(x => x && x.id === id && (x.state === 'fail' || x.state === 'cut')));
             if (!item) return;
             const act = t.dataset.card;
             // A card of a job that brought nothing: «Ещё раз» puts a new job in its place.
@@ -17701,33 +18060,18 @@ function openSlayStudio() {
                 slayStudioSave();
                 drawResults(); return;
             }
-            if (act === 'del') {
-                const st = getSettings();
-                if (st.studioDelNoWarn !== true) {
-                    const inChat = slayStudioInChat(item);
-                    const key = slayStudioChatKey();
-                    const k = await slayChoose('Удаление', inChat
-                        ? 'Убрать картинку из студии?<br><br>Она стоит в чате, поэтому в чате и на диске останется.'
-                        : 'Удалить картинку?<br><br>Файл удалится <b>с диска</b>, вернуть его будет нельзя.' + (resFilter === 'hid' ? '' : ' Если хочешь просто убрать её из списка, нажми на глазик в углу картинки.'),
-                        [{ key: 'y', label: inChat ? 'Убрать' : 'Удалить', danger: true }],
-                        { html: true, confirm: true, check: 'Больше не предупреждать', onCheck: (v) => { if (v) { st.studioDelNoWarn = true; saveSettings(); const c = document.getElementById('slay_studio_del_warn'); if (c) c.checked = false; } } });
-                    if (k !== 'y') return;
-                    if (slayStudioChatKey() !== key || !items.includes(item)) return;
-                }
-                const i = items.indexOf(item);
-                if (i >= 0) items.splice(i, 1);
-                slayStudioSave();
-                // A picture still standing in the chat keeps its file.
-                if (!slayStudioInChat(item)) slayDeleteStoredImage(item.path).catch(() => { });
-                drawResults(); return;
-            }
+            if (act === 'del') { toBin([item]); return; }
+            if (act === 'unbin') { fromBin([item]); return; }
+            if (act === 'wipe') { await wipe([item], { one: true }); return; }
             if (act === 'chat') {
                 const where = await slayChoose('В чат', 'Куда поставить картинку? Тегом SLAY, так что ↻ и «Правка» в чате тоже будут работать.', [
                     { key: 'new', label: 'Новым сообщением', primary: true },
                     { key: 'append', label: 'К последнему сообщению бота' },
                 ]);
                 if (!where) return;
-                if (await slayStudioToChat(item, where)) { toastr.success('Картинка в чате', 'Студия', { timeOut: 2000 }); drawResults(); }
+                const mine = far ? await adoptOther(item) : item;
+                if (!mine) return;
+                if (await slayStudioToChat(mine, where)) { toastr.success(far ? 'Картинка скопирована в этот чат' : 'Картинка в чате', 'Студия', { timeOut: 2500 }); drawResults(); }
                 return;
             }
             if (act === 'ref') {
@@ -17807,6 +18151,386 @@ function openSlayStudio() {
 }
 
 // Button next to the wardrobe icon. Shown while generation is on.
+// ── Tutorial ──
+// A click-through tour over the real interface. It only points: a layer above
+// the page swallows every click, so nothing in the settings can change while
+// it runs. Whatever a step opens to show (a section, the saved library, the
+// location slots, the wardrobe, the Studio, the style window) is put back
+// when the tour moves on. Progress lives in settings.tutorial.
+const SLAY_TUT_ORDER = ['main', 'refs', 'ward', 'studio', 'more'];
+const SLAY_TUT_WIN = { ward: '#sw-modal-overlay', studio: '.slay-studio-ov', style: '.slay-style-overlay' };
+const _tut = { ch: null, i: 0, dir: 1, opened: {}, timer: null, ui: null };
+
+function slayTutChapters() {
+    const q = (s) => document.querySelector(s);
+    const row = (s) => () => q(s)?.closest('.flex-row, label, .iig-row-btn') || q(s);
+    const lastPic = () => [...document.querySelectorAll('#chat .iig-img-wrap')].pop();
+    const ST = '.slay-studio-ov ', SW = '#sw-modal-overlay ';
+    return {
+        main: { name: 'Первая картинка', steps: [
+            { t: '.iig-settings .iig-masters', h: 'Два выключателя', p: '<b>Генерация</b> — SLAY рисует картинки в чате. <b>Гардероб</b> — одевает героев. Можно включить оба или только один. Пока «Генерация» выключена, разделы про картинки спрятаны.' },
+            { t: row('#slay_api_type'), sec: 'slay_sec_api', h: 'Кто будет рисовать', p: 'Картинки рисует отдельный сервис, не тот, через который ты ролишь. Выбери тут его тип: он указан в инструкции сервиса.' },
+            { t: ['#slay_endpoint_row', row('#slay_api_key')], sec: 'slay_sec_api', h: 'Адрес и ключ', p: '<b>Endpoint</b> и <b>API Key</b> — адрес и ключ сервиса картинок. Всё как с подключением чата, только для картинок.' },
+            { t: ['#slay_model_row', '#slay_test_connection'], ring: '#slay_test_connection', sec: 'slay_sec_api', h: 'Модель и проверка', p: '<b>Модель</b> — какая именно нейросеть рисует. Нажми ↻, и появится список. <b>Тест</b> проверяет адрес и ключ, картинку он не рисует. Тест прошёл, а картинок нет — попробуй другую модель.' },
+            { t: row('#slay_conn_profile'), ring: '#slay_conn_profile_save', sec: 'slay_sec_api', h: 'Сохрани, чтобы не вводить заново', p: 'Нажми на <b>дискету</b> — всё введённое выше сохранится под именем. Если сервисов несколько, переключайся между ними в этом списке.' },
+            { t: [row('#slay_aspect_ratio'), '#slay_image_size_row'], sec: 'slay_sec_img', h: 'Форма и размер', p: '<b>Соотношение сторон</b> — картинка высокая, квадратная или широкая. <b>Разрешение</b> — насколько она большая. Картинки не приходят? Поставь <b>1K</b>, это самый лёгкий вариант.' },
+            { t: '#slay_style_row', ring: '#slay_style_pick_btn', sec: 'slay_sec_img', h: 'Стиль рисовки', p: 'Аниме, живопись, кино: как будет нарисована картинка. Нажми <b>Выбрать</b>, чтобы посмотреть варианты.' },
+            { t: '.slay-style-overlay .slay-style-grid > :nth-child(3)', alt: '.slay-style-overlay .slay-style-modal', win: 'style', h: 'Выбери стиль', p: 'Вверху темы. В каждой карточке примеры, их можно листать. Нажми на карточку — стиль выбран. Сердечко добавит его в любимые.' },
+            { t: '.iig-settings .iig-refs-main', sec: 'slay_refs_section', h: 'Как выглядят герои', p: 'Сюда загружаешь портрет бота и свой: по ним SLAY рисует лица. Под портретом впиши имя во всех вариантах через запятую: Liza, Лиза, Елизавета. SLAY узнаёт героя по имени.' },
+            { t: null, h: 'Самое важное', p: 'Что рисовать, пишет твоя модель прямо в ответе. Для этого в пресете должен быть включён тоггл для картинок, и он должен писать <b>имена</b> героев. Готовые тогглы лежат на сайте.', link: 'Открыть сайт с тогглами', href: SLAY_STYLES_BASE },
+            { t: lastPic, ring: () => lastPic()?.querySelector('.iig-regen-btn'), where: 'chat', keep: true, h: 'Вот твоя картинка', p: 'Она появится прямо в сообщении. Не понравилась — нажми <b>↻</b> в углу, и SLAY нарисует заново. Старая при этом не удаляется.' },
+        ] },
+        refs: { name: 'Рефы подробно', steps: [
+            { t: '.iig-settings .iig-refs-main .iig-ref-slot', ring: '.iig-settings .iig-refs-main .iig-ref-slot .iig-ref-save-btn', sec: 'slay_refs_section', h: 'Кнопки под портретом', p: 'Слева направо: загрузить, обрезать, <b>сохранить</b>, убрать. Сохранённого героя потом можно поставить в любой чат в один клик.' },
+            { t: '#slay_saved_portraits', alt: '#slay_saved_toggle', saved: true, sec: 'slay_refs_section', h: 'Сохранённые герои', p: 'Тут все, кого сохранили дискетой. Нажми на аватарку и выбери, куда поставить. <b>Ещё образ</b> — тот же герой в другом виде, например с другой причёской.' },
+            { t: '.iig-settings .iig-refs-npcs:not(.iig-refs-locs)', sec: 'slay_refs_section', h: 'Второстепенные герои', p: 'NPC — это все, кроме тебя и бота: друг, сосед, злодей. Мест четыре. Всё так же: портрет и имена через запятую.' },
+            { t: ['.iig-settings .iig-refs-locs', '#slay_loc_here'], locs: true, sec: 'slay_refs_section', h: 'Места', p: 'То же самое, но для мест: кафе, спальня, поляна. Загрузи картинку и назови место. В строке <b>Сейчас здесь</b> отметь, где герои находятся, и это место будет на каждой картинке.' },
+            { t: '#slay_ref_pack_row', ring: '#slay_ref_pack_save', sec: 'slay_refs_section', h: 'Наборы', p: 'Набор запоминает всё сразу: героев, NPC и места. Удобно, если с одним ботом несколько историй. Сохраняется по <b>дискете</b>, сам не меняется.' },
+            { t: row('#slay_skip_crop'), sec: 'slay_refs_section', h: 'Обрезка', p: 'Когда загружаешь картинку, SLAY предлагает её обрезать, чтобы осталось только нужное. Мешает — поставь эту галочку.' },
+        ] },
+        ward: { name: 'Гардероб', chat: true, steps: [
+            { t: '#sw-bar-btn', where: 'chat', h: 'Гардероб в чате', p: 'Эта кнопка открывает гардероб. Цифра на ней — сколько вещей сейчас надето.' },
+            { t: SW + '#sw-type-tabs', win: 'ward', h: 'Кого одеваем', p: '<b>Бот</b> или <b>Юзер</b>. У каждого своя одежда.' },
+            { t: [SW + '#sw-mode-switch', SW + '#sw-cat-tabs'], win: 'ward', h: 'Целиком или по частям', p: '<b>Полный комплект</b> — весь наряд на одной картинке. <b>По частям</b> — отдельно верх, низ, обувь и так далее.' },
+            { t: [SW + '#sw-upload-trigger', SW + '#sw-import-trigger', SW + '#sw-blank-trigger'], win: 'ward', h: 'Как добавить вещь', p: '<b>Загрузить</b> — картинка одежды с твоего устройства. <b>Импорт</b> — готовая вещь, которой с тобой поделились. <b>Без картинки</b> — опишешь вещь словами. Лучше брать картинки без лиц.' },
+            { t: () => q(SW + '.sw-outfit-img-wrap')?.parentElement, win: 'ward', h: 'Вещь', p: 'Первая кнопка под картинкой надевает вещь или снимает. Дальше: изменить, написать описание заново, удалить. Галочка в углу значит, что вещь надета.' },
+            { t: SW + '#sw-current-outfit', win: 'ward', h: 'Что сейчас надето', p: 'Внизу видно, что на герое, и текст, которым SLAY опишет эту одежду для картинки.' },
+            { t: [row('#slay_sw_send_outfit_desc'), row('#slay_sw_collage')], sec: 'slay_sec_ward', h: 'Как передавать одежду', p: 'Словами, картинкой или и так, и так. Если вещей много, включи <b>коллаж</b>: SLAY склеит их в одну картинку, так нейросети проще.' },
+        ] },
+        studio: { name: 'Студия', chat: true, steps: [
+            { t: '#slay-studio-btn', where: 'chat', h: 'Студия', p: 'Здесь рисуешь что хочешь и когда хочешь, не дожидаясь ответа бота.' },
+            { t: ST + '.slay-studio-chips[data-zone="tasks"]', win: 'studio', h: 'Что рисуем', p: 'Выбери задачу: свободная картинка, портрет героя, лист персонажа, место, обложка или сцена из чата.' },
+            { t: [ST + '.slay-studio-whohd', ST + '.slay-studio-chips[data-zone="who"]'], win: 'studio', h: 'Кто в кадре', p: 'Нажми на тех, кого рисуем, и на место. Их портреты и одежда подставятся сами.' },
+            { t: [ST + '.slay-studio-idea', ST + '.slay-studio-check'], win: 'studio', h: 'Идея', p: 'Напиши своими словами, что должно быть на картинке. Можно по-русски. Галочка <b>Без переделки</b> нужна тем, кто пишет готовое описание сам.' },
+            { t: [ST + '[data-act="rewrite"]', ST + '.slay-studio-prompt'], win: 'studio', h: 'Из идеи в описание', p: 'Нажми <b>Переделать по пресету</b>, и нейросеть из чата превратит идею в подробное описание. Оно появится ниже, его можно поправить.' },
+            { t: [ST + '.slay-studio-set', ST + '[data-act="go"]'], win: 'studio', h: 'Последние настройки', p: 'Стиль, форма кадра и сколько картинок нарисовать за раз. Ниже кнопка <b>Нарисовать</b>.' },
+            { t: ST + '.slay-studio-right', win: 'studio', h: 'Готовые картинки', p: 'Все картинки остаются тут. <b>В чат</b> — вставить в переписку. <b>Сделать рефом</b> — взять как портрет героя или места. <b>Другие чаты</b> — показать картинки из других переписок. Удалённые сначала лежат в <b>Корзине</b>.' },
+        ] },
+        more: { name: 'Ещё', steps: [
+            { t: [row('#slay_max_retries'), row('#slay_retry_delay')], sec: 'slay_sec_img', h: 'Если не вышло с первого раза', p: 'Сервис иногда не отвечает. SLAY сам попробует ещё раз. Тут задаёшь, сколько попыток и какая пауза между ними.' },
+            { t: '#slay_cleanup_open', sec: 'slay_sec_more', h: 'Уборка', p: 'Покажет, сколько картинок накопилось и какие уже нигде не нужны. Удалит только те, что ты отметишь.' },
+            { t: '#slay_export_logs', sec: 'slay_sec_more', h: 'Если что-то сломалось', p: 'Нажми сюда, и скачается файл с записью того, что делал SLAY. Пришли его в поддержку: по нему видно, где ошибка.' },
+            { t: '#slay_tut_again', sec: 'slay_sec_more', h: 'Туториал всегда тут', p: 'Что-то забылось? Пройди заново целиком или открой одну главу.' },
+        ] },
+    };
+}
+
+function slayTutStore() {
+    const s = getSettings();
+    if (!s.tutorial || typeof s.tutorial !== 'object' || Array.isArray(s.tutorial)) s.tutorial = {};
+    if (!Array.isArray(s.tutorial.done)) s.tutorial.done = [];
+    return s.tutorial;
+}
+function slayTutSteps(n) {
+    const a = n % 10, b = n % 100;
+    return n + (a === 1 && b !== 11 ? ' шаг' : a >= 2 && a <= 4 && (b < 12 || b > 14) ? ' шага' : ' шагов');
+}
+function slayTutHasChat() {
+    const c = SillyTavern.getContext();
+    return !!(c.chatId || c.groupId);
+}
+
+// «Find me later» note. Kept so that a restart can take it off the screen.
+function slayTutLater() {
+    try { _tut.note = toastr.info('Туториал ждёт в настройках SLAY, в разделе «Ещё»', 'SLAY Images'); } catch (_) { }
+}
+
+function slayTutUi() {
+    if (_tut.ui?.card?.isConnected) return _tut.ui;
+    document.querySelectorAll('.slay-tut-layer').forEach(e => e.remove());
+    const mk = (id, extra = '') => { const e = document.createElement('div'); e.id = id; e.className = 'slay-tut-layer'; if (extra) e.setAttribute('role', extra); document.body.appendChild(e); return e; };
+    const ui = { block: mk('slay_tut_block'), spot: mk('slay_tut_spot'), ring: mk('slay_tut_ring'), card: mk('slay_tut_card', 'dialog') };
+    ui.card.setAttribute('aria-label', 'Туториал SLAY');
+    // The tavern closes an open drawer on any press outside it. A press on the
+    // tour is not a press on the page, so it must not travel further.
+    for (const el of [ui.block, ui.card]) for (const ev of ['mousedown', 'mouseup', 'touchstart', 'touchend', 'pointerdown', 'pointerup', 'click']) el.addEventListener(ev, (e) => e.stopPropagation());
+    ui.card.addEventListener('click', (e) => {
+        const a = e.target.closest('[data-a]')?.dataset.a;
+        if (!a) return;
+        e.preventDefault();
+        if (a === 'next') slayTutNext();
+        else if (a === 'prev') slayTutPrev();
+        else if (a === 'quit') slayTutQuit();
+        else if (a === 'skip') { slayTutClose(); slayTutLater(); }
+        else if (a === 'end') slayTutClose();
+        else if (a === 'hub') slayTutHub('');
+        else if (a.startsWith('go-')) slayTutStart(a.slice(3));
+    });
+    // On window, capture phase: ahead of the chat box (Enter sends a message)
+    // and of the arrow keys that swipe a reply.
+    window.addEventListener('keydown', (e) => {
+        if (!_tut.ui?.card?.isConnected || !_tut.ui.block.classList.contains('on')) return;
+        const step = !!_tut.ch;
+        if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); step ? slayTutQuit() : slayTutClose(); }
+        else if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); e.stopImmediatePropagation(); if (step) slayTutNext(); }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopImmediatePropagation(); if (step) slayTutPrev(); }
+    }, true);
+    window.addEventListener('resize', slayTutPlace);
+    _tut.ui = ui;
+    return ui;
+}
+
+function slayTutEls(t) {
+    return (Array.isArray(t) ? t : [t]).map(x => typeof x === 'function' ? x() : (x ? document.querySelector(x) : null)).filter(e => e && e.getClientRects().length);
+}
+function slayTutTargets(s) {
+    if (!s.t) return [];
+    const list = slayTutEls(s.t);
+    return list.length || !s.alt ? list : slayTutEls(s.alt);
+}
+function slayTutUnion(list) {
+    const rs = list.map(e => e.getBoundingClientRect());
+    const l = Math.min(...rs.map(r => r.left)), t = Math.min(...rs.map(r => r.top)), r = Math.max(...rs.map(r => r.right)), b = Math.max(...rs.map(r => r.bottom));
+    return { left: l, top: t, right: r, bottom: b, width: r - l, height: b - t };
+}
+// Scroll only the panels around the target: scrollIntoView would also shift
+// the whole page under the tavern's fixed layout.
+function slayTutReveal(list) {
+    if (!list.length) return;
+    const narrow = window.innerWidth <= 700;
+    for (let p = list[0].parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+        const cs = getComputedStyle(p);
+        if (!/(auto|scroll)/.test(cs.overflowY) || p.scrollHeight <= p.clientHeight + 2) continue;
+        const pr = p.getBoundingClientRect(), r = slayTutUnion(list);
+        const top = Math.max(pr.top, 0), bot = Math.min(pr.bottom, window.innerHeight), room = bot - top;
+        const fromTop = narrow || r.height > room - 40;
+        p.scrollTo({ top: p.scrollTop + (fromTop ? r.top - top - 14 : (r.top + r.height / 2) - (top + room / 2)), behavior: 'instant' });
+    }
+}
+function slayTutPlace() {
+    const ui = _tut.ui;
+    if (!ui || !_tut.ch) return;
+    const s = _tut.steps[_tut.i], list = slayTutTargets(s);
+    if (!list.length) { ui.spot.style.display = ui.ring.style.display = 'none'; ui.block.classList.add('full'); ui.card.classList.add('center'); ui.card.classList.remove('top'); return; }
+    ui.block.classList.remove('full'); ui.card.classList.remove('center');
+    const u = slayTutUnion(list), pad = 6, vw = window.innerWidth, vh = window.innerHeight;
+    // A target taller than the screen keeps its frame inside the screen.
+    const r = { left: Math.max(u.left, 10), top: Math.max(u.top, 10), right: Math.min(u.right, vw - 10), bottom: Math.min(u.bottom, vh - 10) };
+    r.width = Math.max(0, r.right - r.left); r.height = Math.max(0, r.bottom - r.top);
+    Object.assign(ui.spot.style, { display: 'block', left: r.left - pad + 'px', top: r.top - pad + 'px', width: r.width + pad * 2 + 'px', height: r.height + pad * 2 + 'px' });
+    const re = s.ring ? slayTutEls(s.ring)[0] : null;
+    if (re) { const b = re.getBoundingClientRect(); Object.assign(ui.ring.style, { display: 'block', left: b.left - 2 + 'px', top: b.top - 2 + 'px', width: b.width + 4 + 'px', height: b.height + 4 + 'px' }); }
+    else ui.ring.style.display = 'none';
+    const w = ui.card.offsetWidth, h = ui.card.offsetHeight;
+    if (vw <= 700) {
+        // Phone: the card is a sheet at the bottom, or at the top when the target sits low.
+        const up = r.bottom > vh - h - 8 && r.top > vh - r.bottom;
+        ui.card.classList.toggle('top', up);
+        ui.card.style.left = '0px';
+        ui.card.style.top = (up ? 0 : vh - ui.card.offsetHeight) + 'px';
+        return;
+    }
+    ui.card.classList.remove('top');
+    const g = 16, cy = (y) => Math.max(12, Math.min(y, vh - h - 12)), cx = (x) => Math.max(12, Math.min(x, vw - w - 12));
+    let x, y;
+    if (r.right + g + w <= vw - 12) { x = r.right + g; y = cy(r.top - pad); }
+    else if (r.left - g - w >= 12) { x = r.left - g - w; y = cy(r.top - pad); }
+    else if (r.bottom + g + h <= vh - 12) { x = cx(r.left); y = r.bottom + g; }
+    else if (r.top - g - h >= 12) { x = cx(r.left); y = r.top - g - h; }
+    else { x = cx(vw - w - 24); y = cy(vh - h - 24); }
+    ui.card.style.left = x + 'px'; ui.card.style.top = y + 'px';
+}
+
+// ── what a step may open, and how it is put back ──
+function slayTutWinClose(k) {
+    try {
+        if (k === 'ward') window.slayWardrobe?.closeModal?.();
+        else if (k === 'studio') _studioClose?.();
+        else if (k === 'style') document.querySelector('.slay-style-overlay .slay-style-modal-close')?.click();
+    } catch (_) { }
+    _tut.opened[k] = false;
+}
+function slayTutWin(id) {
+    // Only windows the tour opened itself are closed; one the user had open stays.
+    for (const k of Object.keys(_tut.opened)) if (k !== id && _tut.opened[k]) slayTutWinClose(k);
+    if (!id || document.querySelector(SLAY_TUT_WIN[id])) return;
+    try {
+        if (id === 'ward') window.slayWardrobe?.openModal?.();
+        else if (id === 'studio') openSlayStudio();
+        else if (id === 'style') openStylePickerModal();
+    } catch (e) { iigLog('WARN', 'Tutorial: window did not open:', id, e?.message); }
+    if (document.querySelector(SLAY_TUT_WIN[id])) _tut.opened[id] = true;
+}
+function slayTutDrawer(open) {
+    const d = document.getElementById('rm_extensions_block');
+    if (!d) return;
+    if (d.classList.contains('openDrawer') !== open) document.querySelector('#extensions-settings-button .drawer-toggle')?.click();
+    if (!open) return;
+    const box = document.querySelector('.iig-settings')?.closest('.inline-drawer');
+    const body = box?.querySelector('.inline-drawer-content');
+    if (body && getComputedStyle(body).display === 'none') box.querySelector('.inline-drawer-toggle')?.click();
+}
+// Sections, the saved library and the location slots are shown by class only:
+// the saved state of the panel is not written, so closing the tour restores it.
+// With «Генерация» off the picture sections are hidden; the tour shows them anyway.
+function slayTutPanel(s) {
+    const st = getSettings(), open = slayOpenSections(st);
+    for (const id of ['slay_settings_body', 'slay_settings_body2']) document.getElementById(id)?.classList.toggle('iig-hidden', !s && !st.enabled);
+    document.querySelectorAll('.iig-settings .iig-sec').forEach(sec => {
+        const on = s?.sec ? sec.id === s.sec : !!open[sec.dataset.sec];
+        sec.classList.toggle('open', on);
+        sec.querySelector('.iig-sec-hd')?.setAttribute('aria-expanded', on ? 'true' : 'false');
+    });
+    document.getElementById('slay_saved_portraits')?.classList.toggle('iig-hidden', !(s?.saved || st.savedOpen));
+    document.querySelector('.iig-settings .iig-refs-grid')?.classList.toggle('slay-locs-off', !s?.locs && st.uiLocsHidden !== false);
+}
+
+function slayTutShow() {
+    const ui = slayTutUi(), ch = _tut.chapters[_tut.ch], n = _tut.steps.length;
+    let s = _tut.steps[_tut.i];
+    slayTutWin(s.win || null);
+    if (s.where === 'chat') slayTutDrawer(false); else if (!s.win && s.t) slayTutDrawer(true);
+    slayTutPanel(s);
+    // A step whose button is not on screen is skipped (a hidden chat button, an empty wardrobe).
+    if (s.t && !s.keep && !slayTutTargets(s).length) {
+        const j = _tut.i + _tut.dir;
+        if (j >= 0 && j < n) { _tut.i = j; return slayTutShow(); }
+        if (_tut.dir > 0) return slayTutNext();
+    }
+    ui.block.classList.add('on'); document.body.classList.add('slay-tut-on');
+    ui.card.style.display = 'block';
+    ui.card.innerHTML = `
+      <div class="slay-tut-top"><span>${ch.name}</span><span class="n">${_tut.i + 1} из ${n}</span><button type="button" class="slay-tut-x" data-a="quit" title="Закрыть (Esc)">&times;</button></div>
+      <div class="slay-tut-bar"><i style="width:${(_tut.i + 1) / n * 100}%"></i></div>
+      <div class="slay-tut-h">${s.h}</div>
+      <p class="slay-tut-p">${s.p}</p>
+      ${s.href ? `<a class="slay-tut-more" href="${s.href}" target="_blank" rel="noopener">${s.link} &rarr;</a>` : ''}
+      <div class="slay-tut-nav">
+        ${_tut.i > 0 ? '<button type="button" class="slay-tut-b sm" data-a="prev">Назад</button>' : ''}
+        <button type="button" class="slay-tut-b pri" data-a="next">${_tut.i < n - 1 ? 'Далее' : 'Готово'}</button>
+      </div>`;
+    const key = _tut.ch + ':' + _tut.i;
+    const settle = () => { if (_tut.ch + ':' + _tut.i !== key) return; slayTutReveal(slayTutTargets(s)); slayTutPlace(); };
+    settle();
+    // Drawers slide and windows fill in after they open; look again once they have.
+    setTimeout(settle, 120); setTimeout(settle, 420); setTimeout(settle, 900);
+    clearInterval(_tut.timer);
+    // The frame follows its target; a target that has slid off the screen is brought back.
+    _tut.timer = setInterval(() => {
+        const list = slayTutTargets(s);
+        if (list.length) { const u = slayTutUnion(list); if (u.bottom < 48 || u.top > window.innerHeight - 48) slayTutReveal(list); }
+        slayTutPlace();
+    }, 250);
+}
+
+function slayTutStart(ch, i = 0) {
+    _tut.chapters = slayTutChapters();
+    if (!_tut.chapters[ch]) ch = 'main';
+    if (_tut.chapters[ch].chat && !slayTutHasChat()) {
+        slayTutCentered(`
+          <div class="slay-tut-top"><span>${_tut.chapters[ch].name}</span></div>
+          <div class="slay-tut-h" style="margin-top:10px">Нужен открытый чат</div>
+          <p class="slay-tut-p">Эта глава показывает окно, которое живёт в чате. Открой любой чат и запусти главу снова: она лежит в настройках SLAY, в разделе «Ещё».</p>
+          <div class="slay-tut-nav"><button type="button" class="slay-tut-b sm" data-a="hub">К главам</button><button type="button" class="slay-tut-b pri" data-a="end">Понятно</button></div>`);
+        return;
+    }
+    try { document.activeElement?.blur?.(); } catch (_) { }
+    try { if (_tut.note) toastr.clear(_tut.note); } catch (_) { }
+    _tut.note = null;
+    const t = slayTutStore();
+    if (t.paused) { delete t.paused; saveSettings(); }
+    _tut.ch = ch; _tut.steps = _tut.chapters[ch].steps; _tut.i = Math.max(0, Math.min(i, _tut.steps.length - 1)); _tut.dir = 1;
+    slayTutShow();
+    slayTutRefresh();
+}
+function slayTutClose() {
+    const ui = _tut.ui;
+    clearInterval(_tut.timer); _tut.timer = null;
+    _tut.ch = null;
+    document.body.classList.remove('slay-tut-on');
+    if (ui) {
+        ui.block.classList.remove('on', 'full');
+        ui.spot.style.display = ui.ring.style.display = ui.card.style.display = 'none';
+        ui.card.classList.remove('center', 'top');
+    }
+    slayTutWin(null);
+    slayTutPanel(null);
+    slayTutRefresh();
+}
+function slayTutQuit() {
+    if (_tut.ch) { slayTutStore().paused = { ch: _tut.ch, i: _tut.i }; saveSettings(); }
+    slayTutClose();
+    slayTutLater();
+}
+function slayTutNext() {
+    if (!_tut.ch) return;
+    _tut.dir = 1;
+    if (_tut.i < _tut.steps.length - 1) { _tut.i++; slayTutShow(); return; }
+    const was = _tut.ch, t = slayTutStore();
+    if (!t.done.includes(was)) t.done.push(was);
+    saveSettings();
+    clearInterval(_tut.timer); _tut.timer = null;
+    _tut.ch = null;
+    slayTutWin(null);
+    slayTutPanel(null);
+    slayTutHub(was);
+}
+function slayTutPrev() {
+    if (!_tut.ch || _tut.i <= 0) return;
+    _tut.dir = -1; _tut.i--;
+    slayTutShow();
+}
+
+function slayTutCentered(html) {
+    const ui = slayTutUi();
+    ui.block.classList.add('on', 'full');
+    ui.spot.style.display = ui.ring.style.display = 'none';
+    ui.card.style.display = 'block';
+    ui.card.classList.add('center'); ui.card.classList.remove('top');
+    ui.card.innerHTML = html;
+}
+function slayTutWelcome() {
+    const n = slayTutChapters().main.steps.length;
+    slayTutCentered(`
+      <div class="slay-tut-top"><span>SLAY images</span></div>
+      <div class="slay-tut-h" style="margin-top:10px">Показать, что тут где?</div>
+      <p class="slay-tut-p">Проведу за руку от ключа до первой картинки. ${slayTutSteps(n)}, пара минут. Просто жми «Далее»: в настройках ничего не изменится.</p>
+      <p class="slay-tut-p slay-tut-dim">Запустить его позже можно в настройках SLAY, в разделе «Ещё».</p>
+      <div class="slay-tut-nav"><button type="button" class="slay-tut-b sm" data-a="skip">Пропустить</button><button type="button" class="slay-tut-b pri" data-a="go-main">Пройти</button></div>`);
+}
+function slayTutHub(was) {
+    const done = slayTutStore().done, CH = _tut.chapters || (_tut.chapters = slayTutChapters());
+    const all = SLAY_TUT_ORDER.every(c => done.includes(c));
+    slayTutCentered(`
+      <div class="slay-tut-top"><span>Туториал</span><button type="button" class="slay-tut-x" data-a="end" style="margin-left:auto" title="Закрыть (Esc)">&times;</button></div>
+      <div class="slay-tut-h" style="margin-top:10px">${all ? 'Всё пройдено' : was === 'main' ? 'Основное ты знаешь' : was ? 'Глава пройдена' : 'Главы'}</div>
+      <p class="slay-tut-p">${all ? 'Если что-то забудется, главы лежат в разделе «Ещё».' : 'Дальше по желанию. Каждая глава на минуту.'}</p>
+      <div class="slay-tut-hub">${SLAY_TUT_ORDER.map(c => `<button type="button" data-a="go-${c}"><span class="ok">${done.includes(c) ? '✓' : ''}</span>${CH[c].name}<small>${slayTutSteps(CH[c].steps.length)}</small></button>`).join('')}</div>
+      <div class="slay-tut-nav"><button type="button" class="slay-tut-b pri" data-a="end">Закончить</button></div>`);
+    slayTutRefresh();
+}
+// The block at the end of «Ещё»: restart, continue, or one chapter.
+function slayTutRefresh() {
+    const box = document.getElementById('slay_tut_again');
+    if (!box) return;
+    const t = slayTutStore(), CH = slayTutChapters();
+    const p = t.paused && CH[t.paused.ch] ? t.paused : null;
+    const label = box.querySelector('#slay_tut_restart span');
+    if (label) label.textContent = p ? `Продолжить: «${CH[p.ch].name}», шаг ${p.i + 1}` : 'Пройти туториал заново';
+    const chips = box.querySelector('#slay_tut_chips');
+    if (chips) chips.innerHTML = SLAY_TUT_ORDER.map(c => `<span class="slay-tut-chip${t.done.includes(c) ? ' done' : ''}" data-ch="${c}">${t.done.includes(c) ? '✓ ' : ''}${CH[c].name}</span>`).join('');
+    // A property, not a listener: the panel can be rebuilt and this must not pile up.
+    box.onclick = (e) => {
+        const c = e.target.closest('[data-ch]')?.dataset.ch;
+        if (c) { slayTutStart(c); return; }
+        if (!e.target.closest('#slay_tut_restart')) return;
+        const now = slayTutStore().paused;
+        if (now && CH[now.ch]) slayTutStart(now.ch, now.i); else slayTutStart('main');
+    };
+}
+// First run: one offer, once. It waits while another dialog is on screen.
+function slayTutOffer(tries = 0) {
+    const t = slayTutStore();
+    if (t.offered) return;
+    if (document.querySelector('dialog[open]') || _tut.ui?.block?.classList.contains('on')) {
+        if (tries < 20) setTimeout(() => slayTutOffer(tries + 1), 3000);
+        return;
+    }
+    t.offered = true;
+    saveSettings();
+    slayTutWelcome();
+}
+
 function slayInjectStudioBtn() {
     const on = getSettings().enabled !== false && getSettings().studioBtnHidden !== true;
     let btn = document.getElementById('slay-studio-btn');
@@ -17847,11 +18571,14 @@ function initLightbox() {
     overlay.querySelector('.iig-lightbox-backdrop').addEventListener('click', close);
     overlay.querySelector('.iig-lightbox-close').addEventListener('click', close);
 
-    // ── Flipping through a list (pictures opened from the Studio) ──
+    // ── Flipping through a list ──
+    // From the Studio the list holds paths; from the chat it holds the <img>
+    // elements, so the buttons below always act on the picture in view.
     const navPrev = overlay.querySelector('.iig-lightbox-nav.prev');
     const navNext = overlay.querySelector('.iig-lightbox-nav.next');
     const countEl = overlay.querySelector('.iig-lightbox-count');
     let preloaded = null;
+    const srcOf = (it) => (it && typeof it === 'object') ? (it.getAttribute('src') || '') : (it || '');
     const preload = (src) => { if (src) { preloaded = new Image(); preloaded.decoding = 'async'; preloaded.src = src; } };
     const go = (d) => {
         const g = overlay._gallery;
@@ -17859,11 +18586,13 @@ function initLightbox() {
         const i = g.i + d;
         if (i < 0 || i >= g.list.length) return false;
         g.i = i;
-        overlay.querySelector('.iig-lightbox-img').src = g.list[i];
-        overlay.querySelector('.iig-lightbox-caption').textContent = '';
+        const it = g.list[i], inChat = typeof it === 'object';
+        if (inChat) overlay._chatImg = it;
+        overlay.querySelector('.iig-lightbox-img').src = srcOf(it);
+        overlay.querySelector('.iig-lightbox-caption').textContent = inChat ? (it.alt || '') : '';
         overlay.dispatchEvent(new Event('slay-lightbox-open'));
         // Going back: the one before it too (the handler below takes the next).
-        if (d < 0) preload(g.list[i - 1]);
+        if (d < 0) preload(srcOf(g.list[i - 1]));
         return true;
     };
     overlay.addEventListener('slay-lightbox-open', () => {
@@ -17872,7 +18601,7 @@ function initLightbox() {
         navNext.hidden = !g || g.i >= g.list.length - 1;
         countEl.hidden = !g;
         // The next one is fetched ahead, so a step does not wait for a download.
-        if (g) { countEl.textContent = `${g.i + 1} из ${g.list.length}`; preload(g.list[g.i + 1]); }
+        if (g) { countEl.textContent = `${g.i + 1} из ${g.list.length}`; preload(srcOf(g.list[g.i + 1])); }
         else preloaded = null;
     });
     navPrev.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); go(-1); });
@@ -18027,18 +18756,17 @@ function initLightbox() {
     dlBtn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); lbSave(dlBtn, 'download'); });
     shareBtn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); lbSave(shareBtn, 'share'); });
 
-    // ── Pinch-zoom, drag and double-tap, touch only ──────────────────────────
+    // ── Pinch-zoom, drag and double-tap ──────────────────────────────────────
     // SillyTavern's own viewport meta carries user-scalable=no, so the browser
     // will not zoom the page — and the lightbox clamps the image to 90vw. On a
     // 360px phone a 1024×1024 generation therefore renders about 324px wide and
     // a face is roughly 40 pixels: the extension exists to make pictures and you
-    // could not actually look at them. Desktop is left alone (big window, working
-    // browser zoom, and a wheel handler would fight page scrolling).
+    // could not actually look at them. With a mouse: the wheel and a drag (below).
     const imgEl = overlay.querySelector('.iig-lightbox-img');
     let sc = 1, tx = 0, ty = 0, startSc = 1, startDist = 0, sx = 0, sy = 0, panning = false, moved = false, lastTap = 0;
     let swX = 0, swY = 0, swDx = 0, swDy = 0;
     const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-    const apply = () => { imgEl.style.transform = `translate(${tx}px,${ty}px) scale(${sc})`; };
+    const apply = () => { imgEl.style.transform = `translate(${tx}px,${ty}px) scale(${sc})`; imgEl.classList.toggle('zoomed', sc > 1); };
     const resetZoom = () => { sc = 1; tx = 0; ty = 0; imgEl.style.transition = 'transform .2s'; apply(); setTimeout(() => { imgEl.style.transition = ''; }, 220); };
     // Reset whenever a new picture is shown, so you never open one already zoomed.
     overlay.addEventListener('slay-lightbox-open', resetZoom);
@@ -18099,8 +18827,47 @@ function initLightbox() {
         }
     }, { passive: true });
 
-    // Mouse click still closes (desktop behaviour unchanged).
-    imgEl.addEventListener('click', (e) => { if (e.detail > 0 && sc === 1) close(e); });
+    // A tap is followed by a click made up by the browser. The touch code above has
+    // already dealt with it; closing here as well ate the first half of a double tap.
+    let touchAt = 0;
+    for (const ev of ['touchstart', 'touchend']) imgEl.addEventListener(ev, () => { touchAt = Date.now(); }, { passive: true });
+    const byTouch = () => Date.now() - touchAt < 700;
+    imgEl.addEventListener('click', (e) => { if (e.detail > 0 && sc === 1 && !byTouch()) close(e); });
+    // Wheel: zoom towards the cursor. The point under it stays where it is.
+    overlay.addEventListener('wheel', (e) => {
+        if (!overlay.classList.contains('open') || e.target.closest?.('.iig-lb-panel')) return;
+        e.preventDefault(); e.stopPropagation();
+        const step = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
+        const next = clamp(sc * Math.exp(-clamp(step, -240, 240) * 0.0018), 1, 6);
+        if (next === sc) return;
+        const r = imgEl.getBoundingClientRect(), k = next / sc;
+        const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+        sc = next < 1.02 ? 1 : next;
+        tx += dx * (1 - k); ty += dy * (1 - k);
+        keepIn();
+        imgEl.style.transition = '';
+        apply();
+    }, { passive: false });
+    // The picture fitted the screen at 1×, so this much travel shows every part of it.
+    const keepIn = () => {
+        const mx = imgEl.offsetWidth * (sc - 1) / 2, my = imgEl.offsetHeight * (sc - 1) / 2;
+        tx = clamp(tx, -mx, mx); ty = clamp(ty, -my, my);
+    };
+    imgEl.addEventListener('dragstart', (e) => e.preventDefault());
+    imgEl.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || sc === 1 || byTouch()) return;
+        e.preventDefault();
+        const ox = e.clientX - tx, oy = e.clientY - ty;
+        const move = (m) => { tx = m.clientX - ox; ty = m.clientY - oy; keepIn(); apply(); };
+        const up = () => { imgEl.classList.remove('dragging'); window.removeEventListener('mousemove', move, true); window.removeEventListener('mouseup', up, true); };
+        imgEl.classList.add('dragging');
+        window.addEventListener('mousemove', move, true);
+        window.addEventListener('mouseup', up, true);
+    });
+    imgEl.addEventListener('dblclick', (e) => { if (sc > 1 && !byTouch()) { e.preventDefault(); resetZoom(); } });
+    imgEl.addEventListener('error', () => {
+        if (overlay.classList.contains('open') && imgEl.getAttribute('src')) overlay.querySelector('.iig-lightbox-caption').textContent = 'Этой картинки больше нет на диске';
+    });
     // Eat all touch/pointer phases at the overlay boundary so nothing bubbles to the
     // drawer's outside-click listeners while the lightbox is up.
     const stop = e => e.stopPropagation();
@@ -18128,6 +18895,24 @@ function initLightbox() {
         return src.includes('/user/images/')
             || img.classList.contains('iig-generated-image')
             || img.hasAttribute('data-iig-instruction');
+    };
+    // Every picture of the open chat, in message order. Messages on the page give
+    // their live <img>; older ones, which the tavern has not drawn yet, are read
+    // from their text (an inert document: nothing is downloaded).
+    const chatPictures = () => {
+        const shown = new Map();
+        document.querySelectorAll('#chat .mes[mesid]').forEach(m => shown.set(Number(m.getAttribute('mesid')), m));
+        const out = [];
+        (SillyTavern.getContext().chat || []).forEach((m, i) => {
+            let root = shown.get(i);
+            if (!root) {
+                const text = `${m?.extra?.display_text || m?.mes || ''}\n${m?.extra?.extblocks || ''}`;
+                if (!text.includes('/user/images/')) return;
+                root = new DOMParser().parseFromString(text, 'text/html');
+            }
+            for (const im of root.querySelectorAll('img')) if (isOurImage(im)) out.push(im);
+        });
+        return out;
     };
     document.addEventListener('click', (e) => {
         if (e.target.closest?.('.iig-regen-btn, .iig-dl-btn')) return;
@@ -18158,6 +18943,12 @@ function initLightbox() {
         e.preventDefault(); e.stopPropagation();
         overlay._chatImg = img;
         overlay._gallery = null;
+        try {
+            const list = chatPictures(), at = list.indexOf(img);
+            if (at >= 0 && list.length > 1) overlay._gallery = { list, i: at };
+        } catch (err) { iigLog('WARN', 'Chat pictures list failed:', err?.message); }
+        // ← → flip the pictures only while the cursor is not in the message box.
+        if (/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) document.activeElement.blur();
         overlay.querySelector('.iig-lightbox-img').src = img.src;
         overlay.querySelector('.iig-lightbox-caption').textContent = img.alt || '';
         overlay.classList.add('open');
@@ -18219,6 +19010,7 @@ function updateHeaderStatusDot() {
         addButtonsToExistingMessages();
         initLightbox();
         setTimeout(slayInjectStudioBtn, 600);
+        setTimeout(slayTutOffer, 2500);
         updateHeaderStatusDot();
         initMobileSaveListeners();
         // Attach regen buttons to pre-existing generated images in chat
