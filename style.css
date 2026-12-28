@@ -1,9 +1,3 @@
-/* ============================================================
-   💅🔥 SLAY Images — Styles
-   Inspired by CarrotKernel design system
-   Pink/Rose accent • Card-based layout • Smooth transitions
-   ============================================================ */
-
 /* ==================== Accent Colors ==================== */
 :root {
     --slay-pink: #f472b6;
@@ -68,7 +62,7 @@
     font-weight: 600;
     display: flex;
     align-items: center;
-    gap: 2px;              /* the icon carries most of the spacing itself now */
+    gap: 2px;
     letter-spacing: 0.02em;
 }
 
@@ -76,9 +70,6 @@
     font-size: 0.85em;
     opacity: 0.85;
     transition: transform var(--slay-transition);
-    /* Spacing lived only in the h4 flex gap, so any theme that knocked the
-       heading back to display:block glued the icon straight onto the word.
-       A margin holds the gap open in either layout mode. */
     margin-inline-end: 6px;
 }
 
@@ -249,7 +240,6 @@
     letter-spacing: 0.02em;
     white-space: nowrap;
 }
-/* Legacy selector kept for backward compatibility if any code path still creates the old structure */
 .iig-loading-placeholder .iig-timer {
     font-size: 0.82em;
     color: rgba(255, 255, 255, 0.72);
@@ -270,6 +260,21 @@
     0% { transform: scale(1); opacity: 0.3; }
     100% { transform: scale(1.4); opacity: 0; }
 }
+
+.iig-cancel-btn {
+    margin-top: 10px; padding: 5px 14px; min-height: 30px;
+    border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 10px;
+    background: rgba(8, 8, 14, 0.55); color: #f3f0f7;
+    font: inherit; font-size: 0.82em; line-height: 1.2; white-space: nowrap; cursor: pointer;
+    pointer-events: auto;
+}
+.iig-cancel-btn:hover { border-color: var(--slay-pink); color: var(--slay-pink); }
+.iig-cancel-btn:disabled { opacity: 0.6; cursor: default; }
+.iig-regen-overlay .iig-cancel-btn { margin-top: 0; }
+.iig-error-placeholder.iig-cancelled { background: rgba(255, 255, 255, 0.03); border-color: var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.2)); }
+.iig-error-placeholder.iig-cancelled .iig-error-icon,
+.iig-error-placeholder.iig-cancelled .iig-error-title { color: var(--SmartThemeBodyColor, #ddd); }
+@media (pointer: coarse) { .iig-cancel-btn { min-height: 38px; } }
 
 /* ==================== Error Image ==================== */
 
@@ -293,7 +298,6 @@
     transform: scale(1.01);
 }
 
-/* v4.1.5 — div-based error placeholder replacing broken <img> approach */
 .iig-error-placeholder {
     display: inline-flex;
     flex-direction: column;
@@ -332,19 +336,14 @@
     opacity: 0.75;
     max-width: 100%;
     word-break: break-word;
-    /* Four lines, not two. Two fitted "HTTP 404" and nothing else; the
-       explanations that make the error useful are all longer than that. */
     max-height: 6.2em;
     overflow: hidden;
     text-overflow: ellipsis;
     display: -webkit-box;
     -webkit-line-clamp: 4;
     -webkit-box-orient: vertical;
-    /* The explanation may carry a line break before the provider's sentence. */
     white-space: pre-line;
 }
-/* What the server literally answered — its own block, three lines, quieter
-   than the explanation above it. */
 .iig-error-placeholder .iig-error-raw {
     color: var(--SmartThemeBodyColor, rgba(255,255,255,0.7));
     font-size: 0.72em;
@@ -359,8 +358,6 @@
     -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;
 }
-/* The address we knocked on. Quiet, but present: an unfamiliar /v1beta/ here is
-   usually the moment someone realises their API type is wrong. */
 .iig-error-placeholder .iig-error-url {
     font-family: ui-monospace, "SF Mono", Menlo, monospace;
     font-size: 0.68em;
@@ -391,7 +388,6 @@
     border: 1px solid color-mix(in srgb, var(--slay-pink) 40%, transparent);
     background: color-mix(in srgb, var(--slay-pink) 12%, transparent);
     color: var(--slay-pink);
-    /* Russian text fix: ST inherits word-break:break-all in some themes, which breaks label letter-by-letter on narrow containers */
     white-space: nowrap;
     word-break: keep-all;
     overflow-wrap: normal;
@@ -462,21 +458,7 @@
     color: var(--slay-pink);
 }
 
-/* ── Regenerate button overlay on generated images ── */
 .iig-img-wrap {
-    /* The wrap MUST be exactly as big as its child image — no more, no less.
-       Bots often template the img with `style="width:100%"` inside an outer
-       `<div style="display:table;width:fit-content">`. Our span inserted
-       between them used to create a circular sizing chain that landed on
-       slightly-off values after ST re-rendered an edited message — visible
-       "broken frame" mismatch.
-       Pairing inline-block (sizes to content via shrink-to-fit) with
-       width:auto !important on the child img (defeats the bot's inline
-       style="width:100%" before it can trigger the circular dep) gives
-       us a stable layout in both portrait and landscape cases:
-         - portrait (intrinsic ≤ parent): wrap = intrinsic = img
-         - landscape (intrinsic > parent): both clamp to parent.contentWidth
-    */
     position: relative;
     display: inline-block;
     max-width: 100%;
@@ -486,9 +468,6 @@
 .iig-img-wrap > img,
 .iig-img-wrap > .iig-generated-image {
     display: block;
-    /* !important to defeat inline `style="width:100%"` from bot templates,
-       which would otherwise compute width against the wrap and reintroduce
-       the circular dependency that misaligned the frame on edit reflow. */
     width: auto !important;
     max-width: 100%;
     height: auto;
@@ -507,8 +486,6 @@
     cursor: pointer;
     opacity: 0;
     transition: opacity .2s, background .2s, transform .15s;
-    /* No backdrop-filter — same reasoning as .sw-corner-btn, and this one rides
-       the main reading surface. */
     display: flex;
     align-items: center;
     justify-content: center;
@@ -534,15 +511,11 @@
 .iig-spin-anim {
     animation: iig-spin 0.8s linear infinite;
 }
-/* On touch devices (no hover capability), keep the button faintly visible so tap is discoverable */
 @media (hover: none) {
     .iig-regen-btn { opacity: 0.55; }
     .iig-regen-btn:active { opacity: 1; transform: scale(0.95); }
 }
 
-/* «Сохранить ещё раз» — the picture arrived but ST refused to store the file.
-   Always visible (not hover-only): without it the picture is gone on the next
-   re-render, and on a phone there is no hover anyway. */
 .iig-resave-btn {
     position: absolute;
     left: 8px;
@@ -565,7 +538,6 @@
 .iig-resave-btn:hover { background: rgba(244, 114, 182, 1); }
 .iig-resave-btn:disabled { opacity: 0.6; cursor: wait; }
 
-/* ⬇ «Скачать» — twin of the regen button, to its right (S3a). */
 .iig-dl-btn {
     position: absolute;
     top: 8px;
@@ -596,7 +568,6 @@
     border-color: rgba(255, 255, 255, 0.45);
 }
 .iig-dl-btn.iig-regen-busy { background: rgba(60, 60, 70, 0.8); cursor: wait; }
-/* A video has no regen button, so ⬇ takes the first slot. */
 .iig-img-wrap > video ~ .iig-dl-btn { left: 8px; }
 @media (hover: none) {
     .iig-dl-btn { opacity: 0.55; }
@@ -697,8 +668,6 @@
     border-top: 1px dashed color-mix(in srgb, var(--slay-pink) 20%, var(--SmartThemeBorderColor));
 }
 
-/* --- Ref Slot Card --- */
-
 .iig-ref-slot {
     display: flex;
     flex-direction: column;
@@ -717,8 +686,6 @@
     transform: translateY(-1px);
     box-shadow: 0 4px 12px rgba(244, 114, 182, 0.06);
 }
-
-/* --- Thumbnail --- */
 
 .iig-ref-thumb-wrap {
     position: relative;
@@ -788,8 +755,6 @@
     filter: brightness(0.7);
 }
 
-/* --- Info --- */
-
 .iig-ref-info {
     display: flex;
     flex-direction: column;
@@ -822,8 +787,6 @@
     box-shadow: 0 0 0 2px var(--slay-pink-soft);
 }
 
-/* --- Action Buttons --- */
-
 .iig-ref-actions {
     display: flex;
     gap: 4px;
@@ -847,8 +810,6 @@
 .iig-ref-slot:hover .iig-ref-delete-btn {
     opacity: 0.7;
 }
-/* Crop and save join the same hover treatment as upload, so all four read as
-   one row of equals instead of two bright newcomers next to two faded ones. */
 .iig-ref-crop-btn:hover,
 .iig-ref-save-btn:hover {
     opacity: 1;
@@ -882,9 +843,6 @@
     .iig-ref-thumb-wrap:not(.has-image) .iig-ref-upload-overlay {
         opacity: 0.5;
     }
-    /* On mobile the camera overlay is always faintly visible on empty slots,
-       so hide the user-plus/user placeholder underneath — otherwise both icons
-       stack and it looks like two buttons. */
     .iig-ref-thumb-wrap:not(.has-image) .iig-ref-empty-icon {
         opacity: 0;
     }
@@ -1056,6 +1014,19 @@
     background: rgba(244, 114, 182, 0.35);
 }
 
+.iig-lightbox-nav {
+    position: absolute; top: 50%; transform: translateY(-50%); z-index: 3;
+    width: 44px; height: 44px; border-radius: 50%; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(20, 18, 26, 0.72); border: 1px solid rgba(244, 114, 182, 0.4); color: #f9a8d4;
+    font-size: 1em; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.iig-lightbox-nav.prev { left: max(10px, env(safe-area-inset-left)); }
+.iig-lightbox-nav.next { right: max(10px, env(safe-area-inset-right)); }
+.iig-lightbox-nav:hover { background: rgba(244, 114, 182, 0.35); }
+.iig-lightbox-nav[hidden], .iig-lightbox-count[hidden] { display: none; }
+.iig-lightbox-count { color: rgba(255, 255, 255, 0.8); font-size: 0.8em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
 .iig-lightbox-content {
     position: relative;
     max-width: 90vw;
@@ -1070,14 +1041,20 @@
 
 .iig-lightbox-img {
     max-width: 90vw;
-    /* leaves room for the caption and the download bar below */
     max-height: calc(100vh - 200px);
     max-height: calc(100dvh - 200px);
     border-radius: 12px;
     object-fit: contain;
 }
 
-/* Bottom bar: file name + «⬇ Скачать» / «Поделиться» (S3b). */
+.iig-lightbox-img.zoomed { cursor: grab; }
+@media (hover: hover) and (pointer: fine) {
+    .iig-lightbox.open .iig-lightbox-img.zoomed { will-change: auto; -webkit-backface-visibility: visible; backface-visibility: visible; }
+}
+.iig-lightbox:has(.iig-lightbox-img.zoomed) .iig-lightbox-close { background: rgba(20, 18, 26, 0.72); }
+.iig-lightbox-img.zoomed ~ .iig-lightbox-bar { background: rgba(16, 14, 20, 0.86); border-radius: 22px; padding: 6px 12px; }
+.iig-lightbox.open .iig-lightbox-img.dragging { cursor: grabbing; }
+
 .iig-lightbox-bar {
     display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap;
     max-width: 90vw; z-index: 2;
@@ -1126,18 +1103,8 @@
     animation: slay-dot-pulse 2s ease-in-out infinite;
 }
 
-
-/* ============================================================
-   💅 SLAY Wardrobe — Modal & Cards (sw-* prefix)
-   Pink/Rose accent
-   ============================================================ */
-
 #sw-modal-overlay {
     position: fixed; inset: 0;
-    /* No backdrop-filter. This was the single most expensive thing the extension
-       drew: a full-viewport blur recomputed every frame for the whole time the
-       wardrobe was open, on every platform. The darker scrim separates the modal
-       from the chat just as well and costs one flat fill. */
     background: rgba(0, 0, 0, 0.82);
     z-index: 99999;
     display: flex; align-items: center; justify-content: center;
@@ -1152,10 +1119,6 @@
     max-height: min(90vh, calc(100dvh - 20px));
     display: flex; flex-direction: column;
     border-radius: 16px; overflow: hidden;
-    /* No backdrop-filter: the surface is 98% opaque, so a 24px blur of what is
-       behind it is invisible — it only cost mobile GPUs a full-screen blur pass
-       every frame the modal animated. The three genuinely translucent surfaces
-       (55-78% alpha) keep theirs. */
     background: rgba(20, 20, 30, 0.98);
     border: 1px solid color-mix(in srgb, var(--slay-pink) 15%, var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.08)));
     box-shadow: 0 12px 48px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(244, 114, 182, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.04);
@@ -1163,7 +1126,6 @@
     pointer-events: all !important;
 }
 
-/* ── v4.1: favourites / hidden / header toggle ── */
 .sw-outfit-card.sw-outfit-favourite {
     box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.45), 0 8px 22px rgba(251, 191, 36, 0.12);
 }
@@ -1197,7 +1159,6 @@
     border-color: rgba(148, 163, 184, 0.4);
 }
 
-/* Corner buttons overlaid on the outfit image (fav + hide) */
 .sw-outfit-img-wrap { position: relative; }
 .sw-corner-btn {
     position: absolute;
@@ -1216,14 +1177,10 @@
     line-height: 1;
     opacity: 0;
     transition: opacity .18s, background .15s, color .15s, transform .12s;
-    /* No backdrop-filter: at 26px the frosted edge was invisible anyway, and the
-       @media (hover: none) rule below makes every one of these paint constantly
-       on a phone — a dozen live blurs while the grid scrolls. */
     z-index: 3;
 }
 .sw-corner-fav { top: 4px; right: 4px; }
 .sw-corner-hide { bottom: 4px; right: 4px; }
-/* Visible on hover + always visible when active */
 .sw-outfit-card:hover .sw-corner-btn,
 .sw-corner-btn.sw-corner-active {
     opacity: 1;
@@ -1235,15 +1192,11 @@
 .sw-corner-hide.sw-corner-active { color: #94a3b8; background: rgba(0, 0, 0, 0.7); }
 .sw-corner-hide.sw-corner-active:hover { background: rgba(148, 163, 184, 0.25); }
 
-/* Touch devices — faintly visible so tap is discoverable */
 @media (hover: none) {
     .sw-corner-btn { opacity: 0.55; }
     .sw-corner-btn.sw-corner-active { opacity: 1; }
 }
 
-/* Regeneration overlay shown on top of image while regen is in flight */
-/* When regen is in flight, clip the wrapped img so the hover scale(1.008)
-   on .iig-generated-image can't peek out from under the overlay. */
 .iig-img-wrap:has(.iig-regen-overlay),
 .iig-img-wrap.iig-regen-active { overflow: hidden; border-radius: 8px; }
 .iig-img-wrap:has(.iig-regen-overlay) > .iig-generated-image:hover,
@@ -1257,8 +1210,6 @@
     align-items: center;
     justify-content: center;
     gap: 10px;
-    /* No backdrop-filter: the veil already hides the old picture, and this one
-       sits over an image that is being replaced anyway. */
     background: rgba(8, 8, 14, 0.68);
     border-radius: 8px;
     z-index: 4;
@@ -1300,7 +1251,6 @@
     font-size: 0.95em;
 }
 
-/* Fav filter chip in filter row */
 .sw-fav-filter-chip { display: inline-flex; align-items: center; justify-content: center; padding: 3px 10px; }
 .sw-fav-filter-chip.sw-tag-chip-active {
     background: rgba(251, 191, 36, 0.2);
@@ -1379,7 +1329,7 @@
 .sw-outfit-img { width: 100%; height: 100%; object-fit: cover; cursor: pointer !important; pointer-events: all !important; transition: transform var(--slay-transition); }
 .sw-outfit-img:hover { transform: scale(1.05); }
 .sw-active-badge {
-    position: absolute; top: 6px; right: 6px;
+    position: absolute; bottom: 6px; left: 6px; pointer-events: none;
     width: 24px; height: 24px; border-radius: 50%;
     display: flex; align-items: center; justify-content: center;
     font-size: 11px; color: #fff;
@@ -1388,15 +1338,15 @@
 }
 
 .sw-outfit-footer {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 8px 10px; gap: 4px; min-height: 36px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; align-content: space-between;
+    padding: 7px 6px; gap: 4px; min-height: 36px; flex: 1 0 auto;
 }
 .sw-outfit-name {
     font-size: 11.5px; color: var(--SmartThemeBodyColor, #e2e2e2);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    flex: 1; min-width: 0;
+    flex: 1 1 100%; min-width: 0; text-align: center;
 }
-.sw-outfit-btns { display: flex; gap: 3px; flex-shrink: 0; }
+.sw-outfit-btns { display: flex; gap: 3px; flex: 1 0 100%; justify-content: center; }
 .sw-outfit-btns > div {
     width: 26px; height: 26px;
     display: flex; align-items: center; justify-content: center;
@@ -1432,9 +1382,6 @@
 .sw-tab-content::-webkit-scrollbar-thumb { background: rgba(244, 114, 182, 0.15); border-radius: 3px; }
 .sw-tab-content::-webkit-scrollbar-thumb:hover { background: rgba(244, 114, 182, 0.3); }
 
-/* ═══════════════════════════════════════════
-   SLAY Wardrobe — Bar button
-   ═══════════════════════════════════════════ */
 #sw-bar-btn {
     display: inline-flex;
     align-items: center;
@@ -1474,9 +1421,6 @@
     pointer-events: none;
 }
 
-/* ═══════════════════════════════════════════
-   Mobile fixes
-   ═══════════════════════════════════════════ */
 @media (max-width: 600px) {
     #sw-modal-overlay {
         padding: 10px;
@@ -1488,16 +1432,9 @@
         max-height: calc(100dvh - 70px);
         border-radius: 14px;
     }
-    /* One line each, scrolled sideways. Wrapping cost a whole extra row for a
-       single trailing chip ("Причёска" on its own line), and every row taken by
-       chrome is a row not showing clothes — the grid only gets what is left. */
     #sw-cat-tabs, #sw-tag-filter, #sw-forwho-filter {
         flex-wrap: nowrap;
         overflow-x: auto;
-        /* No overflow-y here. Pairing it with overflow-x on a height-less flex
-           row makes iOS Safari clip the contents to nothing: the chips became
-           flat grey bars with no text and stopped taking taps. The row is one
-           line by construction, so there is nothing to clip vertically anyway. */
         align-items: center;
         min-height: 38px;
         -webkit-overflow-scrolling: touch;
@@ -1506,8 +1443,6 @@
     #sw-cat-tabs::-webkit-scrollbar,
     #sw-tag-filter::-webkit-scrollbar,
     #sw-forwho-filter::-webkit-scrollbar { display: none; }
-    /* Never shrink, never wrap the label: a squeezed chip is an unreadable and
-       unhittable chip. */
     #sw-cat-tabs > *, #sw-tag-filter > *, #sw-forwho-filter > * {
         flex: 0 0 auto;
         white-space: nowrap;
@@ -1519,9 +1454,6 @@
         grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
         gap: 8px;
     }
-    /* On narrow mobile cards (~110px wide) the original single-row footer
-       overflowed and clipped the last button (delete 🗑️). Stack name above
-       the buttons row so both have full card width. */
     .sw-outfit-footer {
         padding: 6px 6px;
         gap: 4px;
@@ -1545,9 +1477,6 @@
     }
 }
 
-/* ═══════════════════════════════════════════
-   Description choice modal
-   ═══════════════════════════════════════════ */
 .sw-desc-overlay {
     position: fixed; inset: 0;
     background: rgba(0, 0, 0, 0.75);
@@ -1563,7 +1492,6 @@
     border-radius: 16px;
     overflow-y: auto;
     flex-shrink: 0;
-    /* Opaque at 98% — blur invisible, see note on .sw-modal above. */
     background: rgba(20, 20, 30, 0.98);
     border: 1px solid rgba(244, 114, 182, 0.15);
     box-shadow: 0 12px 48px rgba(0, 0, 0, 0.4);
@@ -1604,7 +1532,7 @@
     text-align: left;
     transition: all 0.2s var(--slay-ease, ease);
     color: var(--SmartThemeBodyColor, #e2e2e2);
-    min-height: 44px; /* touch target */
+    min-height: 44px;
     -webkit-tap-highlight-color: transparent;
 }
 
@@ -1662,11 +1590,9 @@
     }
 }
 
-/* ── Style picker modal ── */
 .slay-style-overlay {
     position: fixed; inset: 0; z-index: 99999;
     display: flex; align-items: center; justify-content: center;
-    /* No backdrop-filter — full-viewport blur, see #sw-modal-overlay. */
     background: rgba(0,0,0,0.85);
 }
 .slay-style-modal {
@@ -1709,15 +1635,12 @@
 .slay-style-chip.active, .slay-style-chip:hover {
     background: rgba(244,114,182,0.13); border-color: #f472b6; color: #f9a8d4;
 }
-/* scrollable body */
 .slay-style-body { flex: 1; overflow-y: auto; padding: 12px; }
 .slay-style-loading { text-align: center; padding: 48px; opacity: .45; }
-/* ── PC grid ── */
 .slay-style-grid {
     display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
     gap: 12px; align-content: start;
 }
-/* ── Style card ── */
 .slay-sc {
     border-radius: 12px; overflow: hidden;
     background: rgba(22,22,32,0.85);
@@ -1728,7 +1651,6 @@
 }
 .slay-sc:hover { border-color: rgba(244,114,182,0.6); border-left-color: #f472b6; box-shadow: 0 6px 24px rgba(244,114,182,0.1); transform: translateY(-2px); }
 .slay-sc.selected { border-color: #f472b6; border-left-color: #f472b6; box-shadow: 0 0 0 1px #f472b6, 0 6px 24px rgba(244,114,182,0.18); }
-/* ── Carousel ── */
 .slay-sc-carousel {
     position: relative; overflow: hidden; width: 100%; aspect-ratio: 16/9;
     background: rgba(244,114,182,0.04); flex-shrink: 0;
@@ -1773,7 +1695,6 @@
     background: rgba(0,0,0,0.45); border-radius: 6px; padding: 1px 6px;
     z-index: 2; pointer-events: none;
 }
-/* ── Card body (clickable for selection) ── */
 .slay-sc-selectable {
     padding: 10px 12px 13px; display: flex; flex-direction: column; gap: 6px;
     cursor: pointer; flex: 1;
@@ -1795,7 +1716,6 @@
     color: var(--SmartThemeFontColor,#ccc);
 }
 
-/* ── ♥ favourite, custom cards, «＋ Свой стиль», preset switch (S1/S2/S4) ── */
 .slay-sc { position: relative; }
 .slay-sc-fav {
     position: absolute; top: 8px; right: 8px; z-index: 3;
@@ -1823,7 +1743,6 @@
     cursor: pointer; white-space: nowrap; min-height: 28px; color: var(--SmartThemeFontColor,#ccc);
 }
 .slay-style-switch input { margin: 0; }
-/* «Свой стиль» dialog fields (inside ST's popup) */
 .slay-cs-l { display: flex; flex-direction: column; gap: 4px; font-size: 0.85em; margin-bottom: 8px; text-align: left; }
 .slay-cs-l input, .slay-cs-l textarea { font-size: 16px; width: 100%; box-sizing: border-box; }
 .slay-cs-l textarea { min-height: 90px; resize: vertical; }
@@ -1832,24 +1751,18 @@
 .slay-cs-cover-del { position: absolute; top: 4px; right: 4px; margin: 0; padding: 4px 7px; min-width: 0; }
 .slay-cs-tools { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin: 0 0 10px; }
 .slay-cs-tools .menu_button { display: inline-flex; align-items: center; gap: 6px; margin: 0; white-space: nowrap; }
-/* status line under «Стиль» (S4) */
 .iig-style-status { font-size: 0.75em; opacity: 0.75; line-height: 1.4; margin: -2px 0 6px; }
 @media (max-width: 600px) {
     #slay_style_target_row { flex-wrap: wrap; }
     #slay_style_target_row > select { flex-basis: 100%; }
 }
 
-/* ── Mobile ── */
 @media (max-width: 640px) {
     .slay-style-overlay { align-items: flex-start; }
     .slay-style-modal { width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; }
     .slay-style-grid { grid-template-columns: 1fr; gap: 8px; }
     .slay-sc-prev, .slay-sc-next { opacity: 0.7; }
 }
-
-/* ═══════════════════════════════════════════
-   v4.2 PREVIEW — Recent refs ribbon + popups
-   ═══════════════════════════════════════════ */
 
 .iig-recent-refs-ribbon {
     margin-top: 14px;
@@ -1942,17 +1855,14 @@
 }
 .iig-recent-thumb:hover .iig-recent-remove { opacity: 1; }
 .iig-recent-remove:hover { background: var(--slay-error, #ef4444); color: #fff; }
-/* Touch devices — no hover, show the remove button faintly so tap target is discoverable */
 @media (hover: none) {
     .iig-recent-remove { opacity: 0.55; }
 }
 
-/* Softer placeholder for ref-name inputs — the example text shouldn't visually fight with real names */
 .iig-ref-name::placeholder { color: var(--SmartThemeQuoteColor, rgba(255,255,255,0.5)); opacity: 0.4; font-style: italic; }
 .iig-ref-name::-webkit-input-placeholder { color: var(--SmartThemeQuoteColor, rgba(255,255,255,0.5)); opacity: 0.4; font-style: italic; }
 .iig-ref-name::-moz-placeholder { color: var(--SmartThemeQuoteColor, rgba(255,255,255,0.5)); opacity: 0.4; font-style: italic; }
 
-/* Drop feedback on slots */
 .iig-ref-slot.iig-slot-drop-hover {
     outline: 2px dashed var(--slay-pink);
     outline-offset: 2px;
@@ -1966,9 +1876,6 @@
     100% { box-shadow: 0 0 0 0 transparent; }
 }
 
-/* Floating popups — assign + slot-options.
-   position:fixed + very high z-index so they float above SillyTavern's settings drawer,
-   which has its own stacking context and clipping. */
 .iig-assign-popup, .iig-slot-options-popup {
     position: fixed !important;
     background: rgba(18, 18, 26, 0.97);
@@ -1976,8 +1883,6 @@
     border-radius: 10px;
     padding: 10px 12px;
     box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
-    /* No backdrop-filter: the surface above is 97% opaque, so the blur was
-       computing something nobody could ever see. */
     z-index: 99999 !important;
     display: none;
     min-width: 220px;
@@ -1986,9 +1891,6 @@
 }
 .iig-assign-popup.show, .iig-slot-options-popup.show { display: block; }
 
-/* Close (X) button in the top-right corner of ref popups. Needed because the popups
-   are position:fixed and follow the viewport on scroll — on mobile especially, an
-   explicit dismiss control is a lot easier than scrolling to tap outside. */
 .iig-popup-close {
     position: absolute;
     top: 4px;
@@ -2064,6 +1966,7 @@
 .iig-slot-options-row {
     display: flex;
     gap: 6px;
+    flex-wrap: wrap;
 }
 .iig-slot-option-btn {
     flex: 1;
@@ -2091,18 +1994,12 @@
     transform: translateY(-1px);
 }
 
-/* ═══════════════════════════════════════════════════════════════════════
-   v4.3: Preview popup (hover/long-press on wardrobe bar button)
-   ═══════════════════════════════════════════════════════════════════════ */
 .sw-preview-popup {
     position: fixed;
     z-index: 99998;
     width: 320px;
     max-width: calc(100vw - 16px);
-    /* Fixed height. Screen switches (main ↔ sub-picker) never change the
-       popup's outer size, so it doesn't "jump" when you tap a category.
-       On short viewports fall back to 100dvh - 24px. */
-    height: min(460px, calc(100dvh - 24px));
+    height: min(640px, calc(100dvh - 24px));
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -2110,11 +2007,8 @@
     border: 1px solid color-mix(in srgb, var(--slay-pink) 32%, rgba(255,255,255,0.08));
     border-radius: 12px;
     box-shadow: 0 18px 50px rgba(0, 0, 0, 0.7);
-    /* No backdrop-filter: 98% opaque above it. */
     opacity: 0;
     transform: translateY(8px);
-    /* Closed popup is also visibility:hidden, so the browser stops painting
-       it (and its pictures) instead of keeping an invisible layer around. */
     visibility: hidden;
     transition: opacity 0.18s, transform 0.18s, visibility 0s 0.18s;
     pointer-events: none;
@@ -2143,13 +2037,11 @@
     overflow-y: auto;
 }
 .sw-pp-subgrid-items {
-    /* Sub-picker grid is the one area allowed to scroll internally. Popup
-       itself stays put — only the grid of outfit tiles scrolls if too many. */
     overflow-y: auto;
     overscroll-behavior: contain;
     flex: 1 1 auto;
     min-height: 0;
-    padding: 2px 4px 8px 2px; /* breathing room + scrollbar track */
+    padding: 2px 4px 8px 2px;
 }
 .sw-pp-subgrid-items::-webkit-scrollbar { width: 5px; }
 .sw-pp-subgrid-items::-webkit-scrollbar-thumb {
@@ -2222,10 +2114,6 @@
     border-radius: 10px;
     padding: 4px;
     transition: background 0.15s;
-    /* Grid items inherit a min-content min-width — a long item name with
-       white-space: nowrap otherwise forces its column wider and breaks
-       `1fr 1fr` symmetry (one thumb huge, the other squished). min-width: 0
-       keeps both columns equal; ellipsis truncates long captions. */
     min-width: 0;
     overflow: hidden;
 }
@@ -2275,9 +2163,6 @@
     margin-top: 2px;
 }
 .sw-pp-cats {
-    /* Grid instead of flex so a lone button on a second row doesn't stretch
-       edge-to-edge. Uses auto-fill + max-width per button so a single tag
-       doesn't blow up to full popup width. */
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(52px, 80px));
     gap: 6px;
@@ -2352,13 +2237,8 @@
 .sw-pp-subgrid-items {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    /* Bigger gap + slight row-gap so many tiles don't look like one mushy
-       wall of images. 12px horizontal, 14px vertical (for room under each
-       caption strip). */
     gap: 14px 12px;
     align-content: start;
-    /* Tiles are empty boxes sized by aspect-ratio; with plain auto rows the
-       grid squeezed them to ~25px so pictures overlapped. */
     grid-auto-rows: max-content;
 }
 .sw-pp-sub-item {
@@ -2367,8 +2247,6 @@
     background-size: cover;
     background-position: center top;
     background-color: rgba(18, 18, 26, 0.95);
-    /* Thin bright border + dark glow so tiles visually separate from neighbours
-       even when their thumbnails are similar colours. Prevents "мешанина". */
     border: 1px solid rgba(255, 255, 255, 0.12);
     box-shadow:
         0 2px 6px rgba(0, 0, 0, 0.45),
@@ -2464,9 +2342,6 @@
     color: #0a0a0f;
 }
 
-/* Hold-to-zoom preview (triggered by 500ms hover on desktop / long-press on mobile
-   on a sub-picker tile). Floating element on <body> so it's not clipped by the
-   popup's overflow:hidden. Dismissed on mouseleave / touchend / popup close. */
 .sw-pp-peek {
     position: fixed;
     z-index: 100000;
@@ -2478,11 +2353,10 @@
         0 20px 48px rgba(0, 0, 0, 0.7),
         0 0 0 1px rgba(0, 0, 0, 0.4),
         0 0 40px color-mix(in srgb, var(--slay-pink) 18%, transparent);
-    pointer-events: none;  /* purely informational overlay */
+    pointer-events: none;
     opacity: 0;
     transform: scale(0.92);
     transition: opacity 0.18s ease-out, transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
-    /* No backdrop-filter: 98% opaque above it. */
 }
 .sw-pp-peek.sw-pp-peek-show {
     opacity: 1;
@@ -2513,10 +2387,6 @@
 }
 
 /* ==================== Saved character library ==================== */
-/* Permanent, named companion to the Recent ribbon: a portrait plus the
-   comma-separated names it should match, reusable across every chat.
-   Visual language deliberately mirrors .iig-recent-* so the two blocks read
-   as siblings rather than as two unrelated features. */
 
 .iig-refs-h4 {
     display: flex;
@@ -2540,7 +2410,6 @@
     background: color-mix(in srgb, var(--slay-pink) 10%, transparent);
     border: 1px solid color-mix(in srgb, var(--slay-pink) 25%, transparent);
     transition: background .15s, border-color .15s, transform .12s;
-    /* Comfortable thumb target — this sits in a dense settings header. */
     min-height: 30px;
 }
 .iig-saved-toggle:hover { background: color-mix(in srgb, var(--slay-pink) 18%, transparent); }
@@ -2564,11 +2433,6 @@
 }
 
 .iig-saved-panel {
-    /* Built exactly like .iig-recent-refs-ribbon above it — same margin, same
-       padding, same single dashed rule on top. It used to be a bordered, tinted,
-       rounded card, which made the gap between divider and content read as
-       different from its neighbour even where the numbers matched. Two blocks
-       doing the same job should be the same object. */
     margin-top: 14px;
     padding: 12px 12px 0;
     border-top: 1px dashed color-mix(in srgb, var(--slay-pink) 14%, var(--SmartThemeBorderColor));
@@ -2584,12 +2448,6 @@
 }
 
 .iig-saved-grid {
-    /* Two rows, then sideways. A wrapping grid grew downward without limit and
-       shoved the wardrobe off the screen once the library filled up; capping the
-       height at two rows keeps the panel a fixed size whether there are ten
-       characters or a hundred, and matches how the Recent ribbon already scrolls.
-       Columns must be a fixed width here — in column flow there is no track for
-       a fractional unit to divide. */
     display: grid;
     grid-template-rows: repeat(2, auto);
     grid-auto-flow: column;
@@ -2599,7 +2457,6 @@
     overscroll-behavior-x: contain;
     -webkit-overflow-scrolling: touch;
     padding-bottom: 8px;
-    /* Room for the scrollbar so it never sits on top of the bottom row. */
     scrollbar-width: thin;
     scrollbar-color: color-mix(in srgb, var(--slay-pink) 35%, transparent) transparent;
 }
@@ -2614,10 +2471,6 @@
 }
 
 .iig-saved-card {
-    /* Column layout with a reserved text block: names run from "Jo" to
-       "Anna, Ann, Annie, Анна", and letting each card size to its own text
-       made every row ragged. Reserve the two lines up front so the grid is
-       even whether a card has one word or four. */
     display: flex;
     flex-direction: column;
     position: relative;
@@ -2646,7 +2499,7 @@
 
 .iig-saved-name {
     padding: 5px 6px;
-    min-height: 2.9em;      /* two lines, always — keeps rows level */
+    min-height: 2.9em;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2656,7 +2509,6 @@
     overflow: hidden;
     word-break: break-word;
 }
-/* Clamp the text itself rather than the flex box that centres it. */
 .iig-saved-name > span {
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -2675,8 +2527,6 @@
     transition: opacity .15s;
 }
 .iig-saved-card:hover .iig-saved-actions { opacity: 1; }
-/* Touch devices never get :hover, so keep the controls permanently visible
-   there — dimmed enough not to fight the portrait. */
 @media (hover: none) {
     .iig-saved-actions { opacity: 0.75; }
 }
@@ -2697,9 +2547,6 @@
 .iig-saved-btn:hover { background: rgba(0, 0, 0, 0.85); }
 .iig-saved-remove:hover { background: rgba(220, 38, 38, 0.85); }
 
-/* Note line: the human's own scribble ("школьная АУ") to tell three Kates
-   apart. Never sent anywhere — deliberately quieter than the name it sits
-   under, and clamped so a long note can't stretch the tile. */
 .iig-saved-note {
     padding: 0 6px 6px;
     font-size: 0.62em;
@@ -2713,20 +2560,7 @@
     overflow: hidden;
     word-break: break-word;
 }
-/* The name sits tight above its note instead of keeping its own bottom gap. */
 .iig-saved-card:has(.iig-saved-note) .iig-saved-name { padding-bottom: 1px; }
-
-/* The save button lives in the slot action row with upload, crop and delete.
-   It used to float in the thumbnail corner, where 16px on top of a portrait was
-   invisible on a phone — and the absolute positioning left over from that
-   layout kept dragging it back out of the row into the card corner. Nothing to
-   position now: it is a .menu_button and the row lays it out with the others. */
-
-/* ============ Персонаж → образы (AU) ============ */
-/* One face per PERSON up top, their looks underneath. The old grid put one tile
-   per PICTURE, so somebody with four AUs occupied four tiles and had their name
-   list retyped into each. Here the row length tracks how many people you have,
-   not how many pictures. */
 
 .iig-people-row {
     display: flex;
@@ -2751,9 +2585,6 @@
     cursor: pointer;
     text-align: center;
 }
-/* Portrait-shaped, not round. These are 3:4 character art — a circular crop cut
-   the head off centre and threw away most of the picture, which is exactly what
-   you need to recognise someone at this size. */
 .iig-person-thumb {
     width: 54px; height: 72px;
     border-radius: 8px;
@@ -2778,7 +2609,6 @@
     white-space: nowrap;
 }
 .iig-person.on .iig-person-name { color: var(--slay-pink); }
-/* Count of looks hiding behind this face. */
 .iig-person-badge {
     position: absolute;
     top: -2px; right: -2px;
@@ -2842,8 +2672,6 @@
 }
 .iig-look-thumb { aspect-ratio: 3 / 4; }
 .iig-look-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-/* The label is what separates "Школа" from "Средневековье" — it gets two full
-   lines here rather than being squeezed onto a portrait. */
 .iig-look-label {
     padding: 4px 5px;
     font-size: 9.5px;
@@ -2880,9 +2708,6 @@
 .iig-look-assign-lbl { font-size: 10.5px; color: #6c6976; }
 .iig-assign-chips { display: flex; gap: 5px; flex-wrap: wrap; flex: 1 1 auto; }
 .iig-look-chip {
-    /* Stretch to the panel edge, like the tool row directly above. Left as
-       natural width, the chips stopped short of the right margin while the
-       buttons above reached it — two rows, two different edges. */
     flex: 1 1 auto;
     text-align: center;
     font-size: 10.5px;
@@ -2903,9 +2728,6 @@
 }
 .iig-look-chip:active { transform: scale(0.95); }
 
-
-/* Add-a-look tile, last in the strip. Puts "another AU for this character" one
-   tap away instead of routing through a slot and the floppy. */
 .iig-look-add {
     width: 72px;
     flex-shrink: 0;
@@ -2930,15 +2752,7 @@
 }
 .iig-look-add:active { transform: scale(0.96); }
 
-
-/* ============ Папки: чипы над рядом лиц ============ */
-/* A folder is a tag on a character and nothing more — these chips only decide
-   who is in the row below. Phone first: one line that scrolls sideways under
-   the thumb; on a desktop the same chips simply wrap. The open chip gets a
-   solid pink border, not just a tint — a tint alone vanishes on bright custom
-   themes and color-mix() is not everywhere yet. */
 .iig-saved-head-r { display: flex; align-items: center; gap: 8px; min-width: 0; }
-/* Ghost pill in the head while no folder exists yet. */
 .iig-folder-pill {
     flex-shrink: 0;
     height: 26px;
@@ -2958,7 +2772,7 @@
 .iig-folder-pill:active { transform: scale(0.96); }
 
 .iig-folder-chips {
-    position: relative;      /* chips measure offsetLeft against the row */
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
@@ -2984,11 +2798,8 @@
     text-overflow: ellipsis;
     transition: background .13s, color .13s, border-color .13s;
 }
-/* The name is its own span: ellipsis does not apply to a flex container's
-   bare text, only to a block with overflow of its own. */
 .iig-fchip-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .iig-fchip-n { font-size: 11px; opacity: .6; font-variant-numeric: tabular-nums; }
-/* Tiny pen on the open folder chip: a hint that a second tap opens its menu. */
 .iig-fchip-pen { font-size: 10px; opacity: .7; }
 .iig-fchip.on {
     border: 1px solid var(--slay-pink);
@@ -3003,7 +2814,6 @@
 .iig-fchip:active { transform: scale(0.96); }
 .iig-fchip:focus-visible { outline: 2px solid var(--slay-pink); outline-offset: 2px; }
 
-/* Empty folder: the row is replaced by a sentence that says what to do next. */
 .iig-folder-empty {
     margin: 2px 2px 10px;
     padding: 12px 10px;
@@ -3015,8 +2825,6 @@
     text-align: center;
 }
 
-/* The three buttons by the name are thumb-sized everywhere, and the folder
-   one turns pink while the character sits in at least one folder. */
 .iig-look-head .iig-saved-btn { width: 32px; height: 32px; font-size: 13px; border-radius: 8px; flex-shrink: 0; }
 .iig-char-folders.on {
     color: var(--slay-pink-bright, #f9a8d4);
@@ -3024,12 +2832,10 @@
     box-shadow: inset 0 0 0 1px var(--slay-pink);
 }
 
-/* ---- Folder dialogs: member checklist and per-character folder ticks ---- */
 .iig-fm { text-align: left; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .iig-fm-title { font-size: 15px; font-weight: 600; color: var(--slay-pink); }
 .iig-fm-sub { font-size: 12px; opacity: .7; line-height: 1.45; }
 .iig-fm-counter { font-size: 12px; color: var(--slay-pink-bright, #f9a8d4); }
-/* 16px or iOS zooms the page on focus and never zooms back out. */
 .iig-fm-search { font-size: 16px !important; min-height: 38px; margin: 2px 0 4px; }
 .iig-fm-list, .iig-fd-list {
     display: flex; flex-direction: column; gap: 4px;
@@ -3044,7 +2850,7 @@
     gap: 10px;
     align-items: center;
     width: 100%;
-    flex: 0 0 auto;              /* a flex column with max-height squashes rows and they overlap */
+    flex: 0 0 auto;
     min-height: 44px;
     padding: 5px 8px;
     border-radius: 8px;
@@ -3070,7 +2876,6 @@
 .iig-fd-n { font-size: 11px; opacity: .6; font-variant-numeric: tabular-nums; }
 .iig-fd-new .iig-fm-a, .iig-fd-new .iig-fd-ico { color: var(--slay-pink); opacity: 1; }
 .iig-fd-note { font-size: 11.5px; color: var(--slay-pink-bright, #f9a8d4); }
-/* The check circle: empty ring, filled pink when on. */
 .iig-ck {
     width: 24px; height: 24px;
     border-radius: 50%;
@@ -3086,13 +2891,9 @@
 .iig-fm .iig-folder-chips { margin: 0 0 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .iig-fm .iig-folder-chips::-webkit-scrollbar { display: none; }
 .iig-fm-hint { font-size: 11.5px; opacity: .55; margin-top: 4px; }
-/* Save dialog: single-select folder chips, a size down from the panel row. */
 .iig-folder-chips-sm { padding: 2px 0 4px; }
 .iig-folder-chips-sm .iig-fchip { min-height: 30px; font-size: 12px; }
 
-/* ---- Character picker inside dialogs ---- */
-/* Replaces a <select> that had grown to seventeen entries. Filter first, pick
-   from what is left — the same "any single name matches" rule the prompt uses. */
 .slk-list {
     max-height: 176px;
     overflow-y: auto;
@@ -3129,7 +2930,6 @@
 }
 .slk-row-n { font-size: 12px; line-height: 1.3; word-break: break-word; }
 .slk-row.on .slk-row-n { color: var(--slay-pink); }
-/* How many looks this person has — the reason to pick them over a namesake. */
 .slk-row-c {
     font-size: 10px;
     min-width: 18px; height: 18px;
@@ -3142,35 +2942,21 @@
 .slk-row.on .slk-row-c { background: var(--slay-pink); color: #17171d; font-weight: 600; }
 .slk-none { font-size: 11px; opacity: .55; padding: 8px 2px; }
 
-/* ==================== Персонажи и образы: телефон ==================== */
-/* Everything below was built at desktop sizes first. On a phone the controls
-   were pixel-hunting: 22px action buttons and ~24px chips against a finger that
-   needs 36-44px, and dialog inputs small enough for iOS to zoom the whole page
-   the moment they got focus. */
-
 @media (max-width: 600px) {
-    /* Portraits get bigger — this is the row you scan to find a person, and a
-       54px-wide crop of character art on a phone screen is barely a thumbnail. */
     .iig-person { width: 66px; }
     .iig-person-thumb { width: 66px; height: 88px; }
     .iig-person-name { font-size: 10.5px; }
     .iig-person-badge { min-width: 18px; height: 18px; font-size: 10px; }
 
-    /* Look tiles: wider, so a label like "Средневековье" is legible instead of
-       clipped to two cramped lines. */
     .iig-look { width: 86px; }
     .iig-look-label { font-size: 10.5px; padding: 5px 6px; min-height: 2.6em; }
     .iig-look-add { width: 86px; min-height: 112px; }
     .iig-look-add i { font-size: 18px; }
     .iig-look-add span { font-size: 10px; }
 
-    /* Pen and trash sat at 22px. Thumb-sized now, and spaced apart so deleting
-       is never a mis-tap away from relabelling. */
     .iig-saved-btn { width: 32px; height: 32px; font-size: 13px; border-radius: 8px; }
     .iig-look-acts { top: 4px; right: 4px; gap: 5px; }
 
-    /* Slot buttons: one scrolling row instead of wrapping into three cramped
-       lines, and tall enough to hit. Wrapping cost ~70px of panel height. */
     .iig-look-assign { flex-wrap: nowrap; align-items: center; }
     .iig-look-assign-lbl { flex-shrink: 0; font-size: 11px; }
     .iig-assign-chips {
@@ -3184,13 +2970,9 @@
     .iig-look-chip {
         font-size: 12.5px;
         padding: 9px 14px;
-        /* The row scrolls sideways here, so keep natural widths — stretching
-           would defeat the scrolling and inflate two chips to half a screen. */
         flex: 0 0 auto;
     }
 
-    /* 16px or iOS zooms the entire page on focus and never zooms back out.
-       Applies to the picker's search box and every field in our dialogs. */
     .slk-search,
     .iig-settings .text_pole,
     #slay_saved_portraits input {
@@ -3198,7 +2980,6 @@
         min-height: 40px;
     }
 
-    /* Picker rows: bigger portrait, room to read the whole name list. */
     .slk-row { grid-template-columns: 38px 1fr auto; padding: 8px 9px; gap: 10px; }
     .slk-row img { width: 38px; height: 50px; }
     .slk-row-n { font-size: 13px; }
@@ -3207,8 +2988,6 @@
 
     .iig-look-names { font-size: 13px; }
 
-    /* Folder chips: one row that scrolls sideways. The ghost pill wins over
-       the hint — the two do not fit beside the title on a phone. */
     .iig-folder-chips, .iig-folder-chips-sm {
         flex-wrap: nowrap;
         overflow-x: auto;
@@ -3222,27 +3001,15 @@
     .iig-folder-pill { height: 30px; font-size: 12px; }
 }
 
-/* Touch without a narrow screen (tablets, convertibles) still has no hover, so
-   the controls must be reachable there too. */
 @media (hover: none) {
     .iig-look-acts { opacity: 0.8; }
     .iig-saved-btn { min-width: 30px; min-height: 30px; }
 }
 
-/* ==================== Панель не должна дёргать вёрстку ==================== */
-/* Expanding the saved-characters panel changes the content height, so the
-   scroll container gains or loses its scrollbar — and every form row jumps
-   sideways by the scrollbar's width. Reserving the gutter permanently keeps
-   the layout still whether the panel is open or shut.
-   Scoped with :has() so this only touches drawers that contain our settings. */
 .inline-drawer-content:has(.iig-settings) {
     scrollbar-gutter: stable;
 }
 
-/* Second half of the same problem: nothing inside the panel may widen it.
-   Flex and grid children default to min-width:auto and refuse to shrink below
-   their content, which is how a long horizontal strip can push a container
-   wider instead of scrolling inside it. */
 #slay_saved_portraits,
 .iig-saved-panel {
     max-width: 100%;
@@ -3257,13 +3024,6 @@
     max-width: 100%;
 }
 
-/* ==================== Кнопки с иконками ==================== */
-/* Every button in the panel is markup like `<i class="fa-..."></i> Текст`, and
-   the whole gap between them was a single collapsible space. Where the button
-   was narrow the label also broke onto a second line mid-phrase — "Найти ничьи
-   / картинки" — which reads as a rendering fault rather than a control.
-   Laying them out as flex rows fixes both: a real gap, and a label that stays
-   on one line and lets the button grow instead. */
 .iig-settings .menu_button {
     display: inline-flex;
     align-items: center;
@@ -3274,31 +3034,21 @@
 .iig-settings .menu_button i {
     flex-shrink: 0;
 }
-/* Icon-only buttons (save profile, delete profile, refresh models) have no
-   label to separate, so the gap would just pad them out unevenly. */
 .iig-settings .menu_button:not(:has(> *:not(i))) {
     gap: 0;
 }
 
-/* ==================== Обрезка при загрузке ==================== */
-/* Mobile is the primary target here, not a media-query afterthought: the panel
-   is sized in dvh so collapsing browser chrome can't clip the actions, handles
-   are finger-sized from the start, and the stage refuses to hand a drag to the
-   page scroller. Desktop then gets a cap on width so it isn't absurdly wide. */
-
 .slay-crop-ov {
     position: fixed;
     inset: 0;
-    z-index: 100000;                       /* above ST's own popup layer */
+    z-index: 100000;
     background: rgba(6, 6, 10, 0.91);
     display: flex;
     align-items: center;
     justify-content: center;
     padding: 12px;
-    /* Notch and home indicator on phones. */
     padding-top: max(12px, env(safe-area-inset-top));
     padding-bottom: max(12px, env(safe-area-inset-bottom));
-    /* No backdrop-filter — full-viewport blur while the crop dialog is open. */
 }
 
 .slay-crop-box {
@@ -3313,7 +3063,7 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    min-height: 0;                         /* lets the stage shrink instead of overflowing */
+    min-height: 0;
 }
 
 .slay-crop-head { display: flex; align-items: flex-start; gap: 10px; }
@@ -3321,7 +3071,7 @@
 .slay-crop-s { font-size: 11.5px; opacity: 0.6; margin-top: 2px; line-height: 1.35; }
 .slay-crop-x {
     margin-left: auto;
-    width: 34px; height: 34px;             /* thumb-sized from the start */
+    width: 34px; height: 34px;
     flex-shrink: 0;
     border: none;
     border-radius: 9px;
@@ -3332,8 +3082,6 @@
 }
 .slay-crop-x:hover { background: rgba(255, 255, 255, 0.14); }
 
-/* Aspect row scrolls rather than wrapping — wrapping stole a whole line of
-   height on narrow screens, and height is the scarce thing here. */
 .slay-crop-asp {
     display: flex;
     gap: 4px;
@@ -3371,13 +3119,11 @@
     position: relative;
     flex: 1 1 auto;
     min-height: 0;
-    /* dvh, not vh: the mobile URL bar collapsing would otherwise push the
-       buttons off-screen exactly when the user reaches for them. */
     max-height: 58dvh;
     background: #000;
     border-radius: 10px;
     overflow: hidden;
-    touch-action: none;                    /* a drag must not scroll the page */
+    touch-action: none;
     user-select: none;
     -webkit-user-select: none;
     display: flex;
@@ -3398,7 +3144,6 @@
     box-shadow: 0 0 0 9999px rgba(6, 6, 10, 0.6);
     cursor: move;
 }
-/* Thirds guides — the cheapest way to make framing a face obvious. */
 .slay-crop-rect::before, .slay-crop-rect::after {
     content: "";
     position: absolute; inset: 0;
@@ -3409,9 +3154,6 @@
     background: linear-gradient(to bottom, transparent 33.33%, rgba(255,255,255,.2) 33.33%, rgba(255,255,255,.2) calc(33.33% + 1px), transparent calc(33.33% + 1px), transparent 66.66%, rgba(255,255,255,.2) 66.66%, rgba(255,255,255,.2) calc(66.66% + 1px), transparent calc(66.66% + 1px));
 }
 
-/* 28px corners: a fingertip covers roughly 40px, so anything smaller turns
-   resizing into a guessing game. They sit half outside the frame on purpose —
-   that is the part you can actually grab without covering the picture. */
 .slay-crop-h {
     position: absolute;
     width: 28px; height: 28px;
@@ -3434,7 +3176,7 @@
 .slay-crop-btns { display: flex; gap: 8px; flex-shrink: 0; }
 .slay-crop-b {
     flex: 1;
-    min-height: 44px;                      /* the one size a thumb never misses */
+    min-height: 44px;
     padding: 10px 14px;
     border: 1px solid color-mix(in srgb, var(--slay-pink) 30%, transparent);
     border-radius: 10px;
@@ -3449,8 +3191,6 @@
 .slay-crop-b.ghost { flex: 0 0 44px; background: rgba(255,255,255,.06); border-color: var(--SmartThemeBorderColor); color: inherit; opacity: .75; }
 .slay-crop-b:active { transform: scale(0.97); }
 
-/* Phones: give the stage more of the screen and stack the two real actions so
-   both sit under the thumb instead of side by side at half width. */
 @media (max-width: 600px) {
     .slay-crop-ov { padding-left: 8px; padding-right: 8px; }
     .slay-crop-box { padding: 10px; border-radius: 12px; gap: 8px; }
@@ -3460,18 +3200,11 @@
     .slay-crop-b.ghost { flex: 1 1 100%; }
 }
 
-/* Very short viewports (landscape phone, keyboard up): the picture yields first,
-   because losing the buttons is worse than losing preview size. */
 @media (max-height: 520px) {
     .slay-crop-stage, .slay-crop-img { max-height: 40dvh; }
     .slay-crop-s, .slay-crop-info { display: none; }
 }
 
-/* ==================== Действия над выбранным образом ==================== */
-/* These used to be four 22px buttons floating on the tile itself. Four of them
-   need about 100px; the tile is 72 (86 on a phone), so they overlapped the
-   picture and each other. The strip already highlights the selected look, so
-   its actions live here instead — full size, labelled, and reachable. */
 .iig-look-tools {
     display: flex;
     gap: 5px;
@@ -3503,7 +3236,6 @@
     border-color: color-mix(in srgb, var(--slay-pink) 40%, transparent);
     color: var(--slay-pink);
 }
-/* Removal is the one that can't be undone — it reads differently on hover. */
 .iig-look-tool.danger:hover {
     background: rgba(220, 38, 38, 0.16);
     border-color: rgba(220, 38, 38, 0.5);
@@ -3512,35 +3244,21 @@
 .iig-look-tool:active { transform: scale(0.97); }
 
 @media (max-width: 600px) {
-    /* Two per row rather than four squeezed ones, and tall enough to hit. */
     .iig-look-tool { flex: 1 1 calc(50% - 3px); min-height: 40px; font-size: 12.5px; }
 }
 
-/* ============ Кроп и выбор: починка на телефонах ============ */
-/* Two things broke this on phones. The panel took its background from
-   --SmartThemeBlurTintColor, which custom themes are free to define as a
-   translucent colour — so the dialog turned into glass and the page showed
-   through it. And the picture area had no floor under it, so when it collapsed
-   the buttons scattered across whatever was behind. Both get fixed by not
-   depending on anything the theme can take away. */
-
 .slay-crop-ov {
-    /* vh first for older iOS Safari, dvh after for everyone else. */
     height: 100vh;
     height: 100dvh;
     background: rgba(6, 6, 10, 0.92);
 }
 
 .slay-crop-box {
-    /* Opaque floor of our own; the theme tint sits on top of it, so a
-       translucent theme colour can tint the panel but never hollow it out. */
     background-color: #16161c;
     background-image: linear-gradient(var(--SmartThemeBlurTintColor, transparent), var(--SmartThemeBlurTintColor, transparent));
 }
 
 .slay-crop-stage {
-    /* A floor for the picture area. Without it a slow-decoding image left the
-       stage at zero height and the dialog folded in on itself. */
     min-height: 180px;
     max-height: 52vh;
     max-height: 52dvh;
@@ -3550,7 +3268,6 @@
     max-height: 52dvh;
 }
 
-/* ---- Chooser ---- */
 .slay-choose-ov {
     position: fixed;
     inset: 0;
@@ -3576,8 +3293,6 @@
 .slay-choose-x { font-size: 12.5px; line-height: 1.55; opacity: 0.8; margin-bottom: 14px; }
 .slay-choose-btns { display: flex; flex-direction: column; gap: 7px; }
 .slay-choose-b {
-    /* Stacked and full width: these answers are sentences, not words, and on a
-       phone a row of them would truncate into uselessness. */
     min-height: 44px;
     padding: 11px 14px;
     border-radius: 10px;
@@ -3593,25 +3308,16 @@
 .slay-choose-b.ghost { background: rgba(255, 255, 255, 0.06); border-color: var(--SmartThemeBorderColor); color: inherit; opacity: 0.75; }
 .slay-choose-b:active { transform: scale(0.98); }
 
-/* Крышка от «кроп улетел наверх»: когда панель выше экрана, центрирование
-   выталкивает её верх за границу окна и заголовок с пропорциями становится
-   недосягаем. Прижимаем к верху и позволяем оверлею прокручиваться. */
 .slay-crop-ov {
     align-items: flex-start;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
 }
 .slay-crop-box {
-    /* auto-margins centre it while there is room, and stop fighting the moment
-       there isn't — unlike align-items:center, which centres past the edge. */
     margin: auto;
     max-height: none;
 }
 
-
-/* Same crash the crop dialog had: centring a panel taller than the screen
-   pushes its top out of reach, and the question scrolls off before the answers.
-   Auto margins centre it while there is room and stop when there isn't. */
 .slay-choose-ov {
     align-items: flex-start;
     overflow-y: auto;
@@ -3625,8 +3331,6 @@
 }
 
 /* ==================== Short settings menu (variant B) ==================== */
-/* Two master switches on one row; the inputs keep their old ids, only the
-   look changed from a checkbox to a toggle. */
 .iig-masters {
     display: flex;
     gap: 6px;
@@ -3682,8 +3386,6 @@
 .iig-switch:checked::after { left: 17px; }
 .iig-switch:focus-visible { outline: 2px solid var(--slay-pink); outline-offset: 2px; }
 
-/* Collapsible sections. The card look comes from .iig-section; here only the
-   header row (40px, whole row tappable), the chevron and the body. */
 .iig-acc { display: flex; flex-direction: column; }
 .iig-section.iig-sec { padding: 0; margin-bottom: 6px; }
 .iig-section.iig-sec:hover { transform: none; }
@@ -3737,7 +3439,6 @@
 .iig-row-btn { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .iig-row-btn > .menu_button { flex: 1 1 auto; }
 
-/* ⓘ: long hints hide behind it; tap to read. */
 .iig-info-btn {
     flex: 0 0 auto;
     width: 32px;
@@ -3758,7 +3459,6 @@
 .iig-info-btn[aria-expanded="true"] { background: var(--slay-pink-soft); opacity: 1; }
 .iig-info-btn:focus-visible { outline: 2px solid var(--slay-pink); outline-offset: 2px; }
 .iig-settings .hint.iig-hint-long { margin: 0 0 2px; }
-/* Credits sit under every section, not inside «Ещё»: version + author line, then contributors. */
 .iig-settings .iig-credits { margin-top: 12px; margin-bottom: 14px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--slay-pink) 18%, transparent); text-align: center; }
 .iig-settings .iig-credits p { margin: 0; }
 .iig-settings .iig-credit-main { font-size: 0.82em; opacity: 0.75; line-height: 1.5; }
@@ -3772,25 +3472,21 @@
 }
 
 @media (max-width: 600px) {
-    /* Same widths as the desktop rows; only the header gets a touch tighter. */
     .iig-sec-hd { padding: 4px 10px; }
     .iig-sec-bd { padding: 8px 10px 10px; }
     .iig-sec-status { font-size: 0.72em; }
 }
 
-/* Group chat: member chips above the ref slots */
 .slay-ref-members { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; align-items: center; }
 .slay-ref-members[hidden] { display: none; }
 .slay-ref-member { padding: 4px 12px; border-radius: 14px; cursor: pointer; font-size: 0.85em; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(255, 255, 255, 0.05); }
 .slay-ref-member.active { background: rgba(219, 112, 147, 0.45); border-color: rgba(219, 112, 147, 0.8); color: #fff; }
 .slay-ref-members-note { flex-basis: 100%; font-size: 0.78em; opacity: 0.7; }
 
-/* Quick wardrobe popup: group member chips (group chats only) */
 .sw-pp-members { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 8px; }
 .sw-pp-members .sw-member { font: inherit; font-size: 12px; padding: 4px 12px; border-radius: 16px; cursor: pointer; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.05); color: #ccc; }
 .sw-pp-members .sw-member.sw-member-active { background: rgba(219,112,147,0.45); color: #fff; border-color: rgba(219,112,147,0.8); }
 
-/* «Ничьи картинки»: previews with checkmarks, grouped by month */
 .slay-orph-box { max-width: 560px; display: flex; flex-direction: column; height: min(720px, calc(100dvh - 32px)); }
 .slay-orph-box .slay-choose-x { margin-bottom: 8px; }
 .slay-orph-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
@@ -3812,10 +3508,740 @@
 .slay-orph-kind { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 2px 2px; font-size: 9.5px; text-align: center; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,0.75)); }
 .slay-orph-foot { display: flex; gap: 8px; margin-top: 10px; }
 .slay-orph-foot .slay-choose-b { flex: 1; }
-.slay-orph-lb { position: fixed; inset: 0; z-index: 100002; background: rgba(0,0,0,0.88); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.slay-orph-lb { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; height: 100dvh; z-index: 100002; background: rgba(0,0,0,0.96); display: flex; align-items: center; justify-content: center; padding: 20px; padding-top: max(20px, env(safe-area-inset-top)); padding-bottom: max(20px, env(safe-area-inset-bottom)); overflow-y: auto; box-sizing: border-box; }
 .slay-orph-lb[hidden] { display: none; }
-.slay-orph-lbcard { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 360px; width: 100%; }
-.slay-orph-lbcard img { max-width: 100%; max-height: 60dvh; border-radius: 10px; object-fit: contain; }
+.slay-orph-lbcard { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 360px; width: 100%; margin: auto; }
+.slay-orph-lbcard img { max-width: 100%; max-height: 60vh; max-height: 60dvh; border-radius: 10px; object-fit: contain; }
 .slay-orph-lbmeta { font-size: 12.5px; opacity: 0.8; text-align: center; line-height: 1.5; word-break: break-all; }
 .slay-orph-lbrow { display: flex; gap: 8px; width: 100%; }
 .slay-orph-lbrow .slay-choose-b { flex: 1; }
+
+.iig-lightbox-edit, .iig-lightbox-prompt, .iig-lightbox-asref {
+    display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px;
+    border-radius: 18px; background: rgba(244, 114, 182, 0.2); border: 1px solid rgba(244, 114, 182, 0.3);
+    color: #f9a8d4; font-size: 0.85em; line-height: 1; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.iig-lightbox-edit:hover, .iig-lightbox-prompt:hover, .iig-lightbox-asref:hover { background: rgba(244, 114, 182, 0.35); }
+.iig-lb-panel { width: min(520px, 90vw); box-sizing: border-box; background: rgba(20, 18, 26, 0.96); border: 1px solid rgba(244, 114, 182, 0.3); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; z-index: 2; color: #eee; }
+.iig-lb-panel[hidden] { display: none; }
+.iig-lb-panel-t { font-weight: 600; color: #f9a8d4; font-size: 0.95em; }
+.iig-lb-panel-hint { font-size: 0.78em; opacity: 0.7; line-height: 1.45; }
+.iig-lb-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.iig-lb-chip { border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.05); color: inherit; border-radius: 999px; padding: 5px 11px; font: inherit; font-size: 0.82em; cursor: pointer; }
+.iig-lb-chip:hover { border-color: rgba(244, 114, 182, 0.6); }
+.iig-lb-panel .iig-lb-text { width: 100%; box-sizing: border-box; resize: vertical; font-size: 0.88em; line-height: 1.45; margin: 0; }
+.iig-lb-row { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.iig-lb-btn, .iig-lb-go { border-radius: 9px; padding: 7px 14px; font: inherit; font-size: 0.85em; cursor: pointer; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.06); color: inherit; }
+.iig-lb-go { background: rgba(244, 114, 182, 0.85); border-color: rgba(244, 114, 182, 0.9); color: #17171d; font-weight: 600; }
+
+.iig-ref-slot-loc .iig-ref-thumb { object-fit: cover; }
+.iig-refs-loc-hint { font-size: 0.72em; opacity: 0.6; margin: 4px 0 0; text-align: center; }
+.iig-lib-kinds { display: flex; gap: 6px; margin: 2px 0 8px; }
+.iig-lib-kind { flex: 1; padding: 6px; border-radius: 9px; font: inherit; font-size: 0.85em; cursor: pointer; color: inherit; background: rgba(255,255,255,0.05); border: 1px solid var(--SmartThemeBorderColor, rgba(255,255,255,0.15)); }
+.iig-lib-kind.on { border-color: var(--slay-pink); background: color-mix(in srgb, var(--slay-pink) 18%, transparent); }
+
+#slay-studio-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; color: rgba(255,255,255,0.35); cursor: pointer; font-size: 14px; flex-shrink: 0; margin: 0 2px; transition: all var(--slay-transition); }
+#slay-studio-btn:hover { background: var(--slay-pink-soft); color: var(--slay-pink); }
+.slay-studio-ov { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; z-index: 100000; background: rgba(6, 6, 10, 0.88); display: flex; align-items: flex-start; justify-content: center; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); }
+.slay-studio { width: 100%; max-width: 980px; margin: auto; background: #16161c; border: 1px solid color-mix(in srgb, var(--slay-pink) 26%, transparent); border-radius: 14px; color: var(--SmartThemeBodyColor, #e8e8ee); font-size: 13.5px; overflow: hidden; }
+.slay-studio-top { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+.slay-studio-top b { color: var(--slay-pink); font-size: 1.05em; }
+.slay-studio-sub { opacity: 0.6; font-size: 0.9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slay-studio-x { margin-left: auto; background: none; border: 0; color: inherit; opacity: 0.6; font-size: 1.1em; cursor: pointer; padding: 4px 8px; }
+.slay-studio-cols { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); }
+.slay-studio-left { padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; border-right: 1px solid rgba(255,255,255,0.08); min-width: 0; }
+.slay-studio-right { padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+@media (max-width: 760px) { .slay-studio-cols { grid-template-columns: 1fr; } .slay-studio-left { border-right: 0; border-bottom: 1px solid rgba(255,255,255,0.08); } }
+.slay-studio-lbl { font-size: 0.72em; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.6; font-weight: 700; margin-top: 2px; }
+.slay-studio-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.slay-studio-chip { border: 1px solid rgba(255,255,255,0.16); background: transparent; color: inherit; border-radius: 999px; padding: 5px 11px; font: inherit; font-size: 0.9em; cursor: pointer; }
+.slay-studio-chip.on { background: color-mix(in srgb, var(--slay-pink) 22%, transparent); border-color: var(--slay-pink); }
+.slay-studio-note { font-size: 0.82em; opacity: 0.65; line-height: 1.45; }
+.slay-studio-left textarea { width: 100%; box-sizing: border-box; resize: vertical; margin: 0; font-size: 0.95em; line-height: 1.45; }
+.slay-studio-check { display: flex; gap: 6px; align-items: center; font-size: 0.86em; opacity: 0.85; cursor: pointer; }
+.slay-studio-left [data-zone="rw"] { display: flex; flex-direction: column; gap: 9px; }
+.slay-studio-left [data-zone="rw"][hidden] { display: none; }
+.slay-studio-seg { display: flex; flex-wrap: wrap; gap: 3px; background: rgba(255,255,255,0.05); border-radius: 9px; padding: 3px; }
+.slay-studio-seg button { flex: 1; border: 0; background: transparent; color: inherit; opacity: 0.7; font: inherit; font-size: 0.86em; padding: 6px 8px; border-radius: 7px; cursor: pointer; min-width: 0; }
+.slay-studio-seg button.on { background: var(--slay-pink); color: #17171d; opacity: 1; font-weight: 600; }
+.slay-studio-btn { border-radius: 9px; padding: 9px 12px; font: inherit; cursor: pointer; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.06); color: inherit; }
+.slay-studio-btn.ai { border-color: rgba(92, 194, 141, 0.6); background: rgba(92, 194, 141, 0.14); align-self: flex-start; }
+.slay-studio-btn.go { background: var(--slay-pink); border-color: var(--slay-pink); color: #17171d; font-weight: 700; }
+.slay-studio-btn:disabled { opacity: 0.6; cursor: wait; }
+.slay-studio-set { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.slay-studio-set label { display: flex; flex-direction: column; gap: 4px; font-size: 0.78em; opacity: 0.8; }
+.slay-studio-res { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); grid-auto-rows: max-content; gap: 10px; }
+.slay-studio-card { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 11px; overflow: hidden; display: flex; flex-direction: column; }
+.slay-studio-card img { width: 100%; display: block; background: #000; min-height: 80px; }
+.slay-studio-cap { font-size: 0.75em; opacity: 0.65; padding: 6px 8px 0; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.slay-studio-acts { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; }
+.slay-studio-acts button { flex: 1 1 auto; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.06); color: inherit; border-radius: 7px; padding: 5px 6px; font: inherit; font-size: 0.75em; cursor: pointer; white-space: nowrap; }
+.slay-studio-spin { aspect-ratio: 1; display: grid; place-items: center; align-content: center; gap: 12px; font-size: 0.85em; }
+.slay-studio-spin > span { opacity: 0.7; }
+.slay-studio-empty { grid-column: 1 / -1; border: 1px dashed rgba(255,255,255,0.15); border-radius: 11px; padding: 22px; text-align: center; opacity: 0.65; line-height: 1.5; }
+
+.slay-studio-mode { background: none; border: 0; color: inherit; opacity: 0.6; font-size: 1.1em; cursor: pointer; padding: 4px 6px; margin-left: auto; }
+.slay-studio-mode[hidden] { display: none; }
+.slay-studio-mode:not([hidden]) + .slay-studio-x { margin-left: 0; }
+.slay-studio-ov.slay-studio-float { background: transparent; pointer-events: none; overflow: hidden; z-index: 10060; padding: 0; }
+.slay-studio-float .slay-studio { pointer-events: auto; position: fixed; margin: 0; max-width: none; min-width: 340px; min-height: 420px; resize: both; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6); }
+.slay-studio-float .slay-studio-top { cursor: move; user-select: none; touch-action: none; flex: none; }
+.slay-studio-float .slay-studio-cols { grid-template-columns: 1fr; flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
+.slay-studio-float .slay-studio-left { border-right: 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
+
+.sw-outfit-owners {
+    display: block; flex: 1 1 100%; min-width: 0; text-align: center;
+    font-size: 10px;
+    color: #f0a0c0;
+    opacity: .8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.slay-locs-toggle { cursor: pointer; }
+.slay-locs-toggle i { font-size: 9px; margin-left: 4px; transition: transform .15s; }
+.slay-locs-off .slay-locs-toggle i { transform: rotate(-90deg); }
+.slay-locs-off .iig-refs-locs,
+.slay-locs-off .iig-refs-loc-hint { display: none; }
+
+.slay-ref-seed-note {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    margin-top: 6px;
+    padding: 6px 8px;
+    font-size: 12px;
+    line-height: 1.35;
+    border: 1px solid rgba(251, 191, 36, .45);
+    border-radius: 8px;
+    background: rgba(251, 191, 36, .08);
+}
+.slay-ref-seed-note span { flex: 1; }
+.slay-ref-seed-note .menu_button { margin: 0; white-space: nowrap; }
+
+.iig-lightbox.open { transform: translateZ(0); -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.iig-lightbox.open .iig-lightbox-img { will-change: transform; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+
+.slay-hd { display: inline-flex; align-items: center; white-space: nowrap; }
+.slay-hd-s {
+    font-style: italic;
+    font-weight: 800;
+    letter-spacing: .02em;
+    padding-right: 2px;
+    font-size: 1.15em;
+    text-shadow: none;
+    background: var(--slay-pink-gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+.slay-hd-sp { width: .9em; height: .9em; margin: 0 .1em .4em -.3em; color: var(--slay-pink-bright); flex: none; }
+.slay-hd-i { font-size: .7em; font-weight: 600; letter-spacing: .22em; text-transform: uppercase; opacity: .9; }
+
+.iig-ref-slot-loc .iig-ref-thumb-wrap { position: relative; }
+.slay-loc-badge { position: absolute; left: 3px; bottom: 3px; padding: 1px 5px; border-radius: 6px; font-size: 9px; line-height: 1.4; background: rgba(0, 0, 0, .7); color: #fff; pointer-events: none; }
+.slay-loc-badge[hidden] { display: none; }
+.iig-ref-slot.slay-loc-here-on { border-color: var(--slay-pink); box-shadow: 0 0 0 1px var(--slay-pink) inset; }
+.slay-loc-text-only .iig-ref-empty-icon { color: var(--slay-pink-bright); }
+.slay-loc-here { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; margin-top: 8px; font-size: 12px; }
+.slay-loc-here-t { opacity: .7; }
+.slay-loc-here-note { width: 100%; font-size: 11px; opacity: .6; line-height: 1.35; }
+.slay-loc-chip { border: 1px solid rgba(255, 255, 255, .18); background: rgba(255, 255, 255, .05); color: inherit; border-radius: 999px; padding: 4px 11px; font: inherit; font-size: 12px; cursor: pointer; }
+.slay-loc-chip.on { border-color: var(--slay-pink); color: var(--slay-pink-bright); background: var(--slay-pink-soft); }
+.slay-loc-chip:disabled { opacity: .35; cursor: default; }
+.slay-locs-off .slay-loc-here { display: none; }
+.slay-refs-warn { margin-top: 6px; padding: 6px 9px; font-size: 12px; line-height: 1.4; border: 1px solid rgba(251, 191, 36, .45); border-radius: 8px; background: rgba(251, 191, 36, .08); }
+.slay-loc-dialog { position: fixed; inset: 0; z-index: 99999; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(8, 8, 14, .8); }
+.slay-loc-box { width: min(460px, 100%); max-height: 92dvh; overflow-y: auto; box-sizing: border-box; padding: 14px; border-radius: 14px; background: rgba(24, 22, 30, .98); border: 1px solid rgba(244, 114, 182, .35); color: #eee; }
+.slay-loc-title { font-weight: 700; color: var(--slay-pink-bright); margin-bottom: 4px; }
+.slay-loc-box label { display: block; margin: 10px 0 4px; font-size: 12px; opacity: .7; }
+.slay-loc-box .text_pole { width: 100%; box-sizing: border-box; margin: 0; }
+.slay-loc-box textarea.text_pole { resize: vertical; min-height: 90px; }
+.slay-loc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.slay-loc-row .menu_button { margin: 0; width: auto; white-space: nowrap; }
+.slay-loc-row .menu_button:disabled { opacity: .4; cursor: default; }
+.slay-loc-note { font-size: 11px; opacity: .65; line-height: 1.35; }
+.slay-loc-mode-note { margin-top: 6px; }
+.slay-loc-foot { margin-top: 12px; }
+
+@media (max-width: 700px) {
+    #slay_style_row > .flex1 { grid-column: 1 / -1; }
+}
+
+.slay-av-list { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; max-height: 52dvh; overflow-y: auto; }
+.slay-av-item { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: 8px; border: 1px solid transparent; background: rgba(255, 255, 255, .04); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.slay-av-item:hover { border-color: var(--slay-pink); }
+.slay-av-item img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; flex: none; }
+
+.slay-card-looks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.slay-card-look { position: relative; width: 84px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 11px; text-align: center; }
+button.slay-card-look { cursor: pointer; }
+.slay-card-look img { display: block; width: 84px; height: 104px; object-fit: cover; border-radius: 8px; }
+.slay-card-look.off img { opacity: .28; }
+.slay-card-lbl { display: block; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .8; }
+.slay-card-ck { position: absolute; top: 4px; left: 4px; width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center; font-size: 12px; background: rgba(0, 0, 0, .6); border: 1px solid #fff; color: var(--slay-pink-bright); }
+.slay-card-cv { position: absolute; top: 4px; right: 4px; padding: 1px 5px; border-radius: 6px; font-size: 9px; font-weight: 700; background: var(--slay-pink); color: #1a0f16; }
+.slay-card-opt { display: block; width: 100%; margin-top: 6px; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .18); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.slay-card-opt.on { border-color: var(--slay-pink); background: var(--slay-pink-soft); }
+.slay-card-opt span { display: block; font-size: 11px; opacity: .65; }
+.slay-lib-desc { margin: 6px 0; padding: 7px 9px; border-radius: 8px; font-size: 12px; line-height: 1.4; background: rgba(0, 0, 0, .25); }
+.slay-lib-desc.none { opacity: .55; font-style: italic; }
+
+.slay-loc-nogen { margin-top: 6px; font-size: 12px; }
+.slay-loc-nogen i { color: var(--slay-pink-bright); margin-right: 2px; }
+.slay-locs-off .slay-loc-nogen { display: none; }
+
+.slay-studio-rawnote { margin: 4px 0 2px; padding: 6px 9px; font-size: 12px; line-height: 1.4; border: 1px solid rgba(251, 191, 36, .45); border-radius: 8px; background: rgba(251, 191, 36, .08); }
+.slay-studio-rawnote[hidden] { display: none; }
+
+.slay-studio-ruletog { width: 100%; box-sizing: border-box; margin: 2px 0 8px; }
+
+.slay-studio { color: #e8e8ee; text-shadow: none; }
+.slay-studio .text_pole, .slay-studio select, .slay-studio textarea { background: rgba(255, 255, 255, 0.06) !important; color: #e8e8ee !important; border: 1px solid rgba(255, 255, 255, 0.16) !important; box-shadow: none !important; text-shadow: none; }
+.slay-studio textarea::placeholder { color: rgba(232, 232, 238, 0.45) !important; opacity: 1; }
+.slay-studio select option { background: #16161c; color: #e8e8ee; }
+.slay-studio-check input[type="checkbox"] { accent-color: var(--slay-pink); }
+
+.slay-loc-dialog.slay-vv { inset: auto; right: auto; bottom: auto; box-sizing: border-box; }
+.slay-loc-dialog.slay-vv .slay-loc-box { max-height: 100%; }
+.slay-loc-box .slay-loc-foot { position: sticky; bottom: -14px; margin-bottom: -14px; padding: 10px 0 14px; background: rgb(24, 22, 30); z-index: 1; }
+
+.slay-studio-viarow { display: flex; gap: 6px; align-items: center; }
+.slay-studio-viarow[hidden] { display: none; }
+.slay-studio-viarow select { flex: 1; min-width: 0; margin: 0; }
+.slay-studio-mini { flex: none; border-radius: 8px; padding: 5px 9px; font: inherit; font-size: 0.85em; cursor: pointer; border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.06); color: inherit; }
+.slay-studio-mini:disabled { opacity: 0.6; cursor: wait; }
+.slay-studio-xrefs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.slay-studio-xref { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 3px 4px 3px 3px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.04); cursor: pointer; opacity: 0.55; font-size: 0.85em; }
+.slay-studio-xref.on { opacity: 1; border-color: var(--slay-pink); background: rgba(240, 98, 146, 0.14); }
+.slay-studio-xref img { width: 30px; height: 30px; object-fit: cover; border-radius: 6px; flex: none; }
+.slay-studio-xref-n { min-width: 0; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slay-studio-xref button { flex: none; border: 0; background: none; color: inherit; opacity: 0.7; cursor: pointer; padding: 0 3px; font: inherit; }
+.slay-studio-xref button:hover { opacity: 1; }
+
+.slay-clean-box { max-width: 520px; max-height: calc(100dvh - 32px); display: flex; flex-direction: column; }
+.slay-clean-box .slay-choose-t i { color: var(--slay-pink); margin-right: 6px; }
+.slay-clean-body { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; min-height: 0; }
+.slay-clean-big { font-size: 1.7em; font-weight: 800; line-height: 1.1; }
+.slay-clean-note { font-size: 0.88em; opacity: 0.75; line-height: 1.45; }
+.slay-clean-note b { opacity: 1; }
+.slay-clean-prog { height: 8px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.slay-clean-prog i { display: block; height: 100%; background: var(--slay-pink); transition: width 0.2s; }
+.slay-clean-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.slay-clean-row .slay-choose-b { flex: 1; }
+.slay-clean-row .slay-choose-b:disabled { opacity: 0.45; cursor: not-allowed; }
+.slay-clean-card { border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 11px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; background: rgba(255, 255, 255, 0.04); }
+.slay-clean-card.ok { border-color: rgba(92, 194, 141, 0.6); background: rgba(92, 194, 141, 0.1); }
+.slay-clean-card.warn { border-color: rgba(232, 182, 92, 0.7); background: rgba(232, 182, 92, 0.1); }
+.slay-clean-card p { margin: 0; font-size: 0.86em; opacity: 0.8; line-height: 1.45; }
+.slay-clean-h { display: flex; align-items: baseline; gap: 8px; }
+.slay-clean-h span { margin-left: auto; font-weight: 700; white-space: nowrap; }
+.slay-clean-list { display: flex; flex-direction: column; font-size: 0.86em; }
+.slay-clean-list div { display: flex; gap: 8px; padding: 3px 0; border-top: 1px dashed rgba(255, 255, 255, 0.12); }
+.slay-clean-list div span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slay-clean-list div span:last-child { margin-left: auto; opacity: 0.7; white-space: nowrap; }
+
+.slay-studio-broom { background: none; border: 0; color: inherit; opacity: 0.6; font-size: 1em; cursor: pointer; padding: 4px 6px; margin-left: auto; }
+.slay-studio-broom:hover { opacity: 1; color: var(--slay-pink); }
+.slay-studio-broom + .slay-studio-mode, .slay-studio-broom ~ .slay-studio-x { margin-left: 0; }
+.slay-studio-reshead { display: flex; align-items: center; gap: 8px; }
+.slay-studio-reshead .slay-studio-lbl { flex: 1; min-width: 0; }
+.slay-studio-chips[hidden], .slay-studio-mini[hidden], .slay-studio-pickbar[hidden] { display: none; }
+.slay-studio-binbar span { flex: 1 1 180px; }
+.slay-studio-card.pick { cursor: pointer; position: relative; }
+.slay-studio-card.pick.on { border-color: var(--slay-pink); box-shadow: 0 0 0 2px var(--slay-pink); }
+.slay-studio-ck { position: absolute; right: 6px; top: 6px; width: 22px; height: 22px; border-radius: 7px; border: 2px solid #fff; background: rgba(0, 0, 0, 0.45); display: grid; place-items: center; font-size: 14px; font-weight: 700; color: #17171d; }
+.slay-studio-card.pick.on .slay-studio-ck { background: var(--slay-pink); border-color: var(--slay-pink); }
+.slay-studio-pickbar { position: sticky; bottom: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 11px; border: 1px solid rgba(255, 255, 255, 0.16); background: #1b1b22; }
+.slay-studio-pickrow { display: flex; align-items: center; gap: 10px; }
+.slay-studio-pickrow span { flex: 1; }
+.slay-studio-btn.del, .slay-studio-acts button.del { border-color: rgba(220, 38, 38, 0.55); background: rgba(220, 38, 38, 0.14); color: #fca5a5; }
+.slay-studio-acts button.del { flex-basis: 100%; }
+
+.slay-studio-card:not(.pick) > img[data-full] { cursor: zoom-in; }
+
+.slay-orph-mfold { border: 0; background: none; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; padding: 6px 0; text-align: left; flex: 1; min-width: 0; }
+.slay-orph-mfold i { width: 1em; color: var(--slay-pink); }
+.slay-orph-mfold b { color: var(--slay-pink); font-weight: 700; }
+.slay-orph-month:not(.open) .slay-orph-mhead { margin-bottom: 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.slay-orph-month.open .slay-orph-mhead { opacity: 1; }
+
+.slay-confirm-ov { z-index: 200001; }
+.slay-orph-foot .slay-choose-b:disabled { opacity: 0.6; cursor: default; }
+
+.slay-style-overlay.slay-style-over-studio { z-index: 100002; }
+
+.slay-style-over-studio .slay-style-switch { display: none !important; }
+
+.slay-loc-dialog.slay-loc-over { z-index: 100003; }
+
+.slay-studio-fold { border: 1px solid rgba(255,255,255,0.1); border-radius: 11px; background: rgba(255,255,255,0.02); }
+.slay-studio-fh { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 11px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.slay-studio-fh > i { color: var(--slay-pink); width: 1em; transition: transform .15s; flex: none; }
+.slay-studio-fold.open > .slay-studio-fh > i { transform: rotate(90deg); }
+.slay-studio-fh .t { font-size: 0.72em; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.6; font-weight: 700; white-space: nowrap; }
+.slay-studio-fh .s { margin-left: auto; font-size: 0.8em; color: var(--slay-pink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.slay-studio-fold > .slay-studio-fb { display: none; padding: 0 11px 11px; flex-direction: column; gap: 6px; }
+.slay-studio-fold.open > .slay-studio-fb { display: flex; }
+.slay-studio-ctxs { display: flex; flex-direction: column; gap: 4px; }
+.slay-studio-cx { display: flex; align-items: flex-start; gap: 9px; padding: 7px 9px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.1); cursor: pointer; margin: 0; }
+.slay-studio-cx.on { border-color: color-mix(in srgb, var(--slay-pink) 55%, transparent); background: color-mix(in srgb, var(--slay-pink) 8%, transparent); }
+.slay-studio-cx input[type=checkbox] { margin-top: 3px; accent-color: var(--slay-pink); flex: none; }
+.slay-studio-cx > span:not(.slay-studio-cxn) { display: flex; flex-direction: column; min-width: 0; }
+.slay-studio-cx small { opacity: 0.6; font-size: 0.82em; line-height: 1.35; }
+.slay-studio-cxn { margin-left: auto; display: flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 0.85em; opacity: 0.8; flex: none; }
+.slay-studio-cxn input { width: 56px; text-align: center; padding: 3px 4px; background: rgba(0,0,0,0.25); color: inherit; border: 1px solid rgba(255,255,255,0.15); border-radius: 7px; font: inherit; }
+.slay-studio-conn { display: flex; flex-direction: column; gap: 6px; }
+.slay-studio-conn .flex-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.slay-studio-conn .flex-row > label { min-width: 80px; font-size: 0.86em; opacity: 0.75; }
+.slay-studio-conn .flex-row > .flex1 { flex: 1; min-width: 0; }
+.slay-studio-conn .iig-hidden { display: none !important; }
+.slay-studio-isize { display: flex; align-items: center; gap: 8px; }
+.slay-studio-isize[hidden] { display: none; }
+.slay-studio-isize > span { min-width: 80px; font-size: 0.86em; opacity: 0.75; }
+.slay-studio-isize .slay-studio-seg { flex: 1; }
+
+.slay-choose-ck { display: flex; align-items: center; gap: 8px; font-size: 12.5px; margin: -4px 0 14px; cursor: pointer; opacity: 0.85; }
+.slay-choose-ck input { margin: 0; flex: none; }
+.slay-studio-more { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 2px; font-size: 12px; }
+.slay-studio-more span { flex: 1; min-width: 140px; opacity: 0.65; }
+.slay-studio-och { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border-radius: 9px; padding: 8px 10px; font: inherit; font-size: 0.9em; cursor: pointer; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.05); color: inherit; }
+.slay-studio-och i { flex: none; font-size: 0.8em; opacity: 0.7; transition: transform 0.15s; }
+.slay-studio-och.on { border-color: color-mix(in srgb, var(--slay-pink) 45%, transparent); }
+.slay-studio-och.on i { transform: rotate(90deg); }
+.slay-studio-och .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slay-studio-och .n { flex: none; opacity: 0.65; font-size: 0.9em; }
+
+.slay-studio-imgw { position: relative; }
+.slay-studio-card:hover .sw-corner-btn { opacity: 1; }
+
+.slay-studio-ilbl { display: flex; align-items: center; gap: 8px; }
+.slay-studio-ilbl > span:first-child { flex: 1; min-width: 0; }
+.slay-studio-itools { display: flex; gap: 4px; flex: none; }
+.slay-studio-itools button { width: 28px; height: 26px; padding: 0; border-radius: 7px; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.06); color: inherit; cursor: pointer; font-size: 12px; display: grid; place-items: center; }
+.slay-studio-itools button:hover:not(:disabled) { border-color: var(--slay-pink); color: var(--slay-pink); }
+.slay-studio-itools button:disabled { opacity: 0.35; cursor: default; }
+
+.slay-ask-ta { display: block; width: 100%; box-sizing: border-box; min-height: 72px; resize: vertical; margin: 0 0 12px; font-size: 13px; line-height: 1.45; }
+
+.slay-form-box { max-width: 520px; }
+.slay-form-btns { display: flex; gap: 8px; margin-top: 12px; }
+.slay-form-btns .slay-choose-b { flex: 1; }
+.slay-form-box .slay-cs-l { margin-bottom: 4px; }
+.slay-form-box .slay-cs-l > span { opacity: 0.75; }
+.slay-ask-chips { margin: 0 0 8px; }
+
+/* ==================== Frames ==================== */
+.slay-frame { display: block; max-width: 100%; line-height: normal; }
+.slay-frame [data-slay-slot] { display: contents; font-style: normal; }
+.slay-frame .iig-img-wrap { border-radius: 0 !important; }
+.slay-frame .iig-generated-image, .slay-frame .iig-img-wrap > img, .slay-frame .iig-img-wrap > video { margin: 0 !important; border-radius: 0 !important; }
+.slay-frame .iig-generated-image:hover { transform: none; box-shadow: none; }
+.slay-fr-name { flex: 1; min-width: 30px; font-size: .8em; opacity: .7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap !important; }
+.slay-fr-btns { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.iig-settings .flex-row.slay-fr-row { grid-template-columns: auto minmax(0, 1fr); }
+.slay-fr-row > label { white-space: nowrap !important; }
+.slay-fr-btns .menu_button { white-space: nowrap !important; flex-shrink: 0; min-height: 32px; margin: 0; display: inline-flex; align-items: center; gap: 7px; }
+.slay-fr-pick { border: 1px solid color-mix(in srgb, var(--slay-pink) 25%, var(--SmartThemeBorderColor)); border-radius: var(--slay-radius-sm); background: rgba(0, 0, 0, .22); overflow: hidden; }
+.slay-fr-chips { display: flex; gap: 6px; overflow-x: auto; padding: 8px; scrollbar-width: none; border-bottom: 1px solid var(--SmartThemeBorderColor); overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.slay-fr-chips::-webkit-scrollbar { display: none; }
+.slay-fr-chip { flex: 0 0 auto; border: 1px solid var(--SmartThemeBorderColor); background: transparent; color: inherit; font: inherit; font-size: .8em; border-radius: 999px; padding: 0 12px; min-height: 32px; cursor: pointer; white-space: nowrap !important; }
+.slay-fr-chip.on { background: var(--slay-pink); border-color: var(--slay-pink); color: #1a0d14; font-weight: 600; }
+.slay-fr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px; max-height: min(430px, 62vh); max-height: min(430px, 62dvh); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.slay-fr-card { display: flex; flex-direction: column; gap: 6px; padding: 6px; border: 1px solid var(--SmartThemeBorderColor); border-radius: 8px; background: #22222a; color: inherit; font: inherit; cursor: pointer; text-align: left; min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 160px; }
+.slay-fr-card.on { border-color: var(--slay-pink); box-shadow: 0 0 0 1px var(--slay-pink); }
+.slay-fr-pv { display: block; min-height: 90px; background: #2d2d36; border-radius: 4px; overflow: hidden; pointer-events: none; }
+.slay-fr-pv > div { zoom: .5; padding: 10px; }
+.slay-fr-pv img { max-width: 100%; }
+.slay-fr-cn { font-size: .78em; line-height: 1.25; display: flex; justify-content: space-between; gap: 6px; }
+.slay-fr-cn i { font-style: normal; opacity: .55; }
+.slay-fr-none { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: center; min-height: 40px; font-size: .85em; opacity: .85; content-visibility: visible; }
+.slay-fr-load { grid-column: 1 / -1; padding: 18px; text-align: center; font-size: .85em; opacity: .7; }
+.slay-fr-status { font-size: .75em; line-height: 1.45; opacity: .8; display: flex; gap: 6px; align-items: flex-start; }
+.slay-fr-status i { color: var(--slay-success); margin-top: 3px; }
+.slay-fr-status.warn i { color: var(--slay-warning); }
+@media (hover: hover) { .slay-fr-card:hover { border-color: color-mix(in srgb, var(--slay-pink) 50%, transparent); } }
+@media (hover: none), (max-width: 600px) {
+    .slay-fr-chip, .slay-fr-btns .menu_button { min-height: 40px; }
+    .slay-fr-none { min-height: 44px; }
+}
+.slay-frame-hid { display: none !important; }
+[data-slay-home] { display: none; }
+.slay-frame .iig-img-wrap > img, .slay-frame .iig-img-wrap > video { border: 0 !important; box-shadow: none !important; }
+
+.slay-studio-model { position: absolute; top: 6px; left: 6px; z-index: 2; max-width: calc(100% - 12px); box-sizing: border-box; padding: 2px 7px; border-radius: 6px; background: rgba(0, 0, 0, 0.62); color: rgba(255, 255, 255, 0.88); font-size: 10.5px; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+
+.slay-ask-in { display: block; width: 100%; box-sizing: border-box; margin: 0 0 12px; font-size: 14px; }
+.slk-save .slk-seg { margin-bottom: 10px; }
+.slk-hint { font-size: 11px; opacity: 0.55; margin: -1px 0 8px; }
+.slk-match { display: flex; gap: 8px; align-items: flex-start; background: color-mix(in srgb, var(--slay-pink) 10%, transparent); border: 1px solid color-mix(in srgb, var(--slay-pink) 28%, transparent); border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.45; margin-bottom: 8px; }
+.slk-match-h { color: var(--slay-pink); }
+.slk-dim { opacity: 0.6; }
+.slay-studio-mini.on { border-color: var(--slay-pink); color: var(--slay-pink); }
+.slay-studio-addref { flex-basis: 100%; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; padding: 6px; border-radius: 9px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.1); }
+.slay-studio-addref-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.slay-studio-addref-row .slay-studio-mini { display: inline-flex; align-items: center; gap: 6px; }
+.slay-studio-recent { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
+.slay-studio-recent button { flex: none; width: 52px; height: 52px; padding: 0; border-radius: 8px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(0, 0, 0, 0.25); cursor: pointer; }
+.slay-studio-recent button:hover { border-color: var(--slay-pink); }
+.slay-studio-recent img { display: block; width: 100%; height: 100%; object-fit: cover; }
+@media (pointer: coarse) {
+    .slay-ask-in, .slay-ask-ta { font-size: 16px; }
+    .slay-studio-addref-row .slay-studio-mini { min-height: 40px; }
+    .slay-studio-recent button { width: 60px; height: 60px; }
+}
+
+.slay-ed-box { max-width: 680px; }
+
+.slay-ed-tools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; flex-shrink: 0; }
+.slay-ed-seg { display: flex; gap: 3px; background: rgba(0, 0, 0, 0.28); padding: 3px; border-radius: 10px; }
+.slay-ed-tb {
+    min-width: 40px; min-height: 36px;
+    padding: 6px 10px;
+    border: none; border-radius: 8px;
+    background: transparent;
+    color: var(--SmartThemeBodyColor, #ddd);
+    opacity: 0.7;
+    font: inherit; font-size: 12.5px;
+    cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    white-space: nowrap;
+}
+.slay-ed-tb:hover { opacity: 1; }
+.slay-ed-tb.on { background: color-mix(in srgb, var(--slay-pink) 22%, transparent); color: var(--slay-pink); opacity: 1; font-weight: 600; }
+.slay-ed-tb:disabled { opacity: 0.25; cursor: default; }
+.slay-ed-sp { flex: 1; }
+
+.slay-ed-opts {
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+    background: rgba(0, 0, 0, 0.18);
+    border-radius: 10px;
+    padding: 7px 9px;
+    min-height: 46px;
+    flex-shrink: 0;
+}
+.slay-ed-opts [hidden] { display: none !important; }
+.slay-ed-cur {
+    display: block;
+    width: 30px; height: 30px; margin: 0;
+    border-radius: 8px;
+    border: 2px solid #fff;
+    box-shadow: 0 0 0 1px #000 inset;
+    cursor: pointer;
+    flex-shrink: 0;
+    position: relative;
+    overflow: hidden;
+}
+.slay-ed-cur input { position: absolute; inset: -8px; width: 50px; height: 50px; opacity: 0; cursor: pointer; padding: 0; border: 0; margin: 0; }
+.slay-ed-pal { display: flex; gap: 4px; flex-wrap: wrap; }
+.slay-ed-pal button { width: 22px; height: 22px; min-width: 0; padding: 0; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.25); cursor: pointer; }
+.slay-ed-pal button.on { outline: 2px solid var(--slay-pink); outline-offset: 1px; }
+.slay-ed-size { display: flex; align-items: center; gap: 6px; font-size: 11.5px; opacity: 0.75; }
+.slay-ed-size input { width: 110px; margin: 0; accent-color: var(--slay-pink); }
+.slay-ed-mini { display: flex; gap: 3px; background: rgba(0, 0, 0, 0.28); padding: 3px; border-radius: 9px; }
+.slay-ed-mini button {
+    border: none; border-radius: 7px;
+    background: transparent;
+    color: var(--SmartThemeBodyColor, #ddd);
+    opacity: 0.65;
+    padding: 5px 9px;
+    font: inherit; font-size: 12px;
+    cursor: pointer;
+}
+.slay-ed-mini button.on { background: color-mix(in srgb, var(--slay-pink) 22%, transparent); color: var(--slay-pink); opacity: 1; font-weight: 600; }
+.slay-ed-hint { font-size: 12px; opacity: 0.7; }
+
+.slay-ed-stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 180px;
+    background: #000;
+    border-radius: 10px;
+    overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+.slay-ed-wrap { position: relative; line-height: 0; }
+.slay-ed-cv {
+    display: block;
+    max-width: 100%;
+    max-height: 52vh;
+    max-height: 52dvh;
+    width: auto; height: auto;
+    touch-action: none;
+}
+.slay-ed-stage[data-tool="brush"] .slay-ed-cv { cursor: none; }
+.slay-ed-stage[data-tool="pick"] .slay-ed-cv { cursor: crosshair; }
+.slay-ed-stage[data-tool="text"] .slay-ed-cv { cursor: text; }
+.slay-ed-ring {
+    position: absolute; display: none; pointer-events: none;
+    border: 1.5px solid #fff; border-radius: 50%;
+    box-shadow: 0 0 0 1px #000;
+    transform: translate(-50%, -50%);
+}
+.slay-ed-loupe {
+    position: absolute; display: none; pointer-events: none;
+    width: 34px; height: 34px;
+    border-radius: 50%;
+    border: 3px solid #fff;
+    box-shadow: 0 0 0 1px #000, 0 4px 14px rgba(0, 0, 0, 0.6);
+    transform: translate(-50%, -140%);
+}
+
+.slay-ed-tbox { position: absolute; z-index: 2; line-height: 1.2; }
+.slay-ed-tbar { position: absolute; bottom: 100%; left: 0; display: flex; gap: 3px; padding-bottom: 4px; line-height: 1; }
+.slay-ed-tbox.below .slay-ed-tbar { bottom: auto; top: 100%; padding-bottom: 0; padding-top: 4px; }
+.slay-ed-tbar button, .slay-ed-tbar .grip {
+    width: 28px; height: 28px; min-width: 0; padding: 0;
+    border: none; border-radius: 7px;
+    background: var(--slay-pink); color: #17171d;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 12px;
+    cursor: pointer;
+}
+.slay-ed-tbar .grip { cursor: move; touch-action: none; }
+.slay-ed-tbar button.del { background: #2a2a33; color: #ddd; }
+.slay-ed-ttext {
+    outline: 1.5px dashed color-mix(in srgb, var(--slay-pink) 90%, transparent);
+    outline-offset: 2px;
+    min-width: 1ch;
+    padding: 0.25em;
+    border-radius: 0.3em;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: pre;
+    cursor: text;
+    user-select: text;
+    -webkit-user-select: text;
+}
+.slay-ed-ttext:empty::before { content: attr(data-ph); opacity: 0.45; }
+
+.slay-ed-flash {
+    position: absolute; left: 50%; top: 12px; z-index: 3;
+    transform: translateX(-50%);
+    display: flex; align-items: center; gap: 6px;
+    background: rgba(20, 20, 26, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #eee;
+    font-size: 12px; line-height: 1.3;
+    border-radius: 8px;
+    padding: 5px 10px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s;
+}
+.slay-ed-flash.show { opacity: 1; }
+.slay-ed-flash i.sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; border: 1px solid #fff; }
+
+.slay-ed-ask {
+    display: none; align-items: center; gap: 8px; flex-wrap: wrap;
+    background: #2a1d24;
+    border: 1px solid color-mix(in srgb, var(--slay-pink) 35%, transparent);
+    border-radius: 10px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    flex-shrink: 0;
+}
+.slay-ed-ask.show { display: flex; }
+.slay-ed-ask span { flex: 1; min-width: 120px; }
+.slay-ed-ask button {
+    border: 1px solid var(--SmartThemeBorderColor, #444);
+    background: #1a1a22; color: inherit;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font: inherit; font-size: 12px;
+    cursor: pointer;
+}
+.slay-ed-ask button.y { background: var(--slay-pink); color: #17171d; border-color: var(--slay-pink); font-weight: 600; }
+
+.slay-crop-b.edit i { margin-right: 6px; }
+
+@media (max-width: 600px) {
+    .slay-ed-tb span { display: none; }
+    .slay-ed-tb { min-width: 38px; padding: 6px 8px; }
+    .slay-ed-pal { gap: 6px; }
+    .slay-ed-pal button { width: 28px; height: 28px; }
+    .slay-ed-size { flex: 1 1 100%; }
+    .slay-ed-size input { flex: 1; width: auto; min-width: 0; }
+    .slay-ed-tbar button, .slay-ed-tbar .grip { width: 36px; height: 36px; font-size: 14px; }
+    .slay-ed-cv { max-height: 46vh; max-height: 46dvh; }
+    .slay-ed-box .slay-crop-btns .slay-crop-b { flex: 1 1 0; }
+    .slay-crop-btns .slay-crop-b.edit { flex: 1 1 0; min-width: 0; }
+    .slay-crop-btns .slay-crop-b.edit ~ .slay-crop-b.ghost { flex: 0 0 52px; }
+}
+@media (max-height: 520px) {
+    .slay-ed-cv { max-height: 40vh; max-height: 40dvh; }
+}
+
+.slay-studio-chip.mine { border-style: dashed; border-color: color-mix(in srgb, var(--slay-pink) 60%, transparent); display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
+.slay-studio-chip.mine.on { border-style: solid; }
+.slay-studio-chip.mine .fa-chevron-down, .slay-studio-chip.mine .fa-chevron-up { font-size: 0.75em; opacity: 0.8; }
+.slay-studio-tpl { margin-top: 6px; border: 1px solid color-mix(in srgb, var(--slay-pink) 30%, transparent); border-radius: 12px; background: #121218; overflow: hidden; }
+.slay-studio-tpl[hidden] { display: none; }
+.slay-studio-tpl-it { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.1); cursor: pointer; }
+.slay-studio-tpl-it:hover { background: rgba(255,255,255,0.04); }
+.slay-studio-tpl-it.on { background: color-mix(in srgb, var(--slay-pink) 10%, transparent); }
+.slay-studio-tpl-it .tx { flex: 1; min-width: 0; }
+.slay-studio-tpl-it .tx b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slay-studio-tpl-it .tx span { display: block; opacity: 0.6; font-size: 0.88em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slay-studio-tpl-it .ar { flex: none; font-size: 0.8em; opacity: 0.7; border: 1px solid rgba(255,255,255,0.16); border-radius: 6px; padding: 1px 6px; }
+.slay-studio-tpl-it button { flex: none; width: 36px; height: 36px; padding: 0; border-radius: 8px; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.06); color: inherit; cursor: pointer; display: grid; place-items: center; }
+.slay-studio-tpl-it button:hover { border-color: var(--slay-pink); color: var(--slay-pink); }
+.slay-studio-tpl-empty { padding: 12px; opacity: 0.65; font-size: 0.92em; text-align: center; }
+.slay-studio-tpl-new { display: block; width: calc(100% - 20px); margin: 9px 10px; min-height: 38px; border-radius: 9px; border: 1px solid color-mix(in srgb, var(--slay-pink) 30%, transparent); background: color-mix(in srgb, var(--slay-pink) 10%, transparent); color: var(--slay-pink); font: inherit; font-size: 0.92em; cursor: pointer; }
+.slay-cs code[data-ins] { cursor: pointer; background: rgba(255,255,255,0.1); border-radius: 5px; padding: 0 5px; }
+
+.sw-pp-locs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.sw-pp-loc { min-width: 0; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: center; }
+.sw-pp-loc-th { aspect-ratio: 1; box-sizing: border-box; border-radius: 8px; border: 2px solid transparent; background: rgba(255,255,255,0.05) center / cover no-repeat; display: flex; align-items: center; justify-content: center; color: rgba(255,255,255,0.4); font-size: 1.1em; transition: border-color 0.15s; }
+.sw-pp-loc:hover .sw-pp-loc-th { border-color: color-mix(in srgb, var(--slay-pink) 45%, transparent); }
+.sw-pp-loc.on .sw-pp-loc-th { border-color: var(--slay-pink); box-shadow: 0 0 0 2px color-mix(in srgb, var(--slay-pink) 25%, transparent); }
+.sw-pp-loc-n { font-size: 0.72em; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.7; }
+.sw-pp-loc.on .sw-pp-loc-n { opacity: 1; color: var(--slay-pink); font-weight: 600; }
+.sw-pp-section-loc .sw-pp-empty-line { padding: 6px 8px; }
+.sw-pp-section-loc { position: sticky; bottom: 0; z-index: 1; flex-shrink: 0; margin-top: auto; padding-top: 10px; padding-bottom: 10px; background: rgb(18, 16, 24); border-top: 1px solid rgba(255,255,255,0.08); }
+.sw-pp-screen-main > .sw-pp-section { flex-shrink: 0; }
+.sw-pp-screen-main > .sw-pp-section-preview { flex: 0 1 auto; min-height: 150px; display: flex; flex-direction: column; overflow: hidden; }
+.sw-pp-section-preview .sw-pp-title, .sw-pp-section-preview .sw-pp-members { flex-shrink: 0; }
+.sw-pp-section-preview .sw-pp-preview-grid { flex: 0 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.sw-pp-section-preview .sw-pp-slot { display: flex; flex-direction: column; min-height: 0; }
+.sw-pp-section-preview .sw-pp-slot > * { flex-shrink: 0; }
+.sw-pp-section-preview .sw-pp-slot > .sw-pp-thumb { flex: 0 1 auto; min-height: 0; }
+@media (max-height: 700px) {
+    .sw-pp-screen-main > .sw-pp-section { padding-top: 8px; padding-bottom: 8px; }
+    .sw-pp-title { margin-bottom: 6px; }
+    .sw-pp-cats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .sw-pp-cat-btn { height: 42px; }
+}
+
+.iig-assign-buttons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.iig-assign-btn, .iig-look-chip, .iig-lb-chip { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.slay-cp-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.slay-cp-row { display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 10px; background: rgba(255, 255, 255, 0.035); border: 1px solid rgba(255, 255, 255, 0.07); transition: background 0.25s, border-color 0.25s; }
+.slay-cp-row.moved { background: color-mix(in srgb, var(--slay-pink) 12%, transparent); border-color: color-mix(in srgb, var(--slay-pink) 40%, transparent); }
+.slay-cp-arr { display: flex; flex-direction: column; gap: 3px; flex: none; }
+.slay-cp-arr button { width: 36px; height: 24px; margin: 0; padding: 0; display: grid; place-items: center; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.06); color: inherit; font-size: 11px; cursor: pointer; }
+.slay-cp-arr button:disabled { opacity: 0.2; cursor: default; }
+.slay-cp-arr button:not(:disabled):active { background: color-mix(in srgb, var(--slay-pink) 20%, transparent); }
+.slay-cp-nm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.slay-cp-in { width: 100%; min-width: 0; height: 34px; margin: 0; box-sizing: border-box; background: rgba(0, 0, 0, 0.3); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 7px; color: inherit; font: inherit; font-size: 13.5px; padding: 0 9px; }
+.slay-cp-in:focus { outline: none; border-color: var(--slay-pink); }
+.slay-cp-in.bad { border-color: #ef4444; background: rgba(220, 38, 38, 0.1); }
+.slay-cp-sub { font-size: 11px; opacity: 0.55; padding-left: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slay-cp-sub.err { color: #f87171; opacity: 1; }
+.slay-cp-del { width: 36px; height: 36px; flex: none; margin: 0; padding: 0; display: grid; place-items: center; border-radius: 8px; border: 1px solid rgba(220, 38, 38, 0.45); background: rgba(220, 38, 38, 0.12); color: #f87171; cursor: pointer; font-size: 14px; }
+@media (hover: hover) {
+    .slay-cp-arr button:not(:disabled):hover { border-color: var(--slay-pink); color: var(--slay-pink); }
+    .slay-cp-del:hover { border-color: #f87171; background: rgba(220, 38, 38, 0.24); }
+}
+.slay-cp-empty { text-align: center; opacity: 0.6; font-size: 12.5px; padding: 16px 0; }
+@media (pointer: coarse) {
+    .slay-cp-arr button { width: 40px; height: 30px; font-size: 12px; }
+    .slay-cp-in { font-size: 16px; height: 38px; }
+    .slay-cp-del { width: 42px; height: 42px; }
+}
+
+.iig-settings #slay_conn_profile { white-space: nowrap !important; text-overflow: ellipsis; }
+.iig-settings .flex-row.slay-cp-line { display: flex; flex-wrap: wrap; align-items: center; }
+.iig-settings .flex-row.slay-cp-line > label { flex: 0 1 170px; }
+.iig-settings .flex-row.slay-cp-line > .slay-cp-ctl { flex: 1 1 220px; }
+@media (max-width: 600px), (pointer: coarse) {
+    .slay-cp-ctl > .menu_button { flex: none; width: 40px; height: 40px; margin: 0; padding: 0; }
+    .slay-cp-ctl > select { min-height: 40px; }
+}
+@media (pointer: coarse) {
+    .iig-settings .iig-key-toggle, .iig-settings .iig-refresh-btn { min-width: 40px; min-height: 40px; }
+}
+
+.iig-settings #slay_ref_pack { white-space: nowrap !important; text-overflow: ellipsis; }
+.iig-settings .slay-rp-hint { margin: 2px 0 8px; }
+.iig-settings .slay-rp-hint .slay-rp-dirty { color: #f0c36a; }
+.iig-settings .slay-rp-btn { display: inline-flex; align-items: center; gap: 5px; margin: 4px 6px 0 0; border-radius: 8px; padding: 4px 9px; font: inherit; font-size: 0.95em; cursor: pointer; border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.06); color: inherit; }
+.iig-settings .slay-rp-btn:hover { background: rgba(255, 255, 255, 0.12); }
+.iig-settings .slay-rp-btn.on { border-color: color-mix(in srgb, var(--slay-pink) 55%, transparent); }
+@keyframes slay-rp-flash { from { box-shadow: 0 0 0 2px var(--slay-pink); } to { box-shadow: 0 0 0 2px transparent; } }
+.iig-refs-grid.slay-rp-flash .iig-ref-thumb-wrap { animation: slay-rp-flash 0.6s ease-out; }
+
+.slay-studio-card.fail { border-color: rgba(220, 38, 38, 0.45); background: rgba(220, 38, 38, 0.06); }
+.slay-studio-card.fail.cut { border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.06); }
+.slay-studio-fail { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 18px 12px 8px; min-height: 130px; }
+.slay-studio-fail > i { font-size: 1.6em; color: #f87171; }
+.slay-studio-fail > b { font-size: 0.85em; color: #fca5a5; }
+.slay-studio-card.fail.stop { border-color: rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.03); }
+.slay-studio-card.stop .slay-studio-fail > i, .slay-studio-card.stop .slay-studio-fail > b { color: inherit; }
+.slay-studio-card.cut .slay-studio-fail > i { color: #fbbf24; }
+.slay-studio-card.cut .slay-studio-fail > b { color: #fcd34d; }
+.slay-studio-fail > span { font-size: 0.75em; opacity: 0.8; line-height: 1.4; overflow-wrap: anywhere; }
+
+.slay-studio-whohd { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+.slay-studio-whohd .slay-studio-lbl { flex: 1; min-width: 0; margin-top: 0; }
+.slay-studio-whohd .slay-srp-open { display: inline-flex; align-items: center; gap: 6px; }
+.slay-srp { position: fixed; z-index: 5; pointer-events: auto; display: flex; flex-direction: column; box-sizing: border-box; background: #16161c; border: 1px solid color-mix(in srgb, var(--slay-pink) 26%, transparent); border-radius: 14px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6); overflow: hidden; color: #e8e8ee; text-shadow: none; }
+.slay-srp[data-mode="over"] { border-width: 0 0 0 1px; border-radius: 0 0 14px 0; box-shadow: -12px 0 30px rgba(0, 0, 0, 0.45); }
+.slay-srp[data-mode="full"] { border: 0; border-radius: 0; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+.slay-srp-hd { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); flex: none; min-width: 0; }
+.slay-srp-hd b { color: var(--slay-pink); white-space: nowrap; }
+.slay-srp-hd .slay-studio-sub { flex: 1; min-width: 0; }
+.slay-srp-hd .slay-srp-back { white-space: nowrap; }
+.slay-srp-hd .slay-studio-x { margin-left: 0; }
+.slay-srp-body.iig-sec-bd { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 10px 12px 14px; }
+.iig-ref-slot.slay-srp-flash { animation: slay-srp-flash 1.8s ease-out; }
+@keyframes slay-srp-flash { 0%, 45% { box-shadow: 0 0 0 2px var(--slay-pink), 0 0 18px color-mix(in srgb, var(--slay-pink) 55%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.slay-studio-chip.born { animation: slay-srp-born 1.6s ease-out; }
+@keyframes slay-srp-born { 0%, 35% { box-shadow: 0 0 0 2px var(--slay-pink), 0 0 14px color-mix(in srgb, var(--slay-pink) 60%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+body.slay-srp-on .iig-assign-popup, body.slay-srp-on .iig-slot-options-popup { z-index: 100004 !important; }
+body.slay-srp-on .slay-loc-dialog { z-index: 100003; }
+
+#slay_tut_block { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; height: 100dvh; z-index: 2147483600; display: none; touch-action: none; }
+#slay_tut_block.on { display: block; }
+#slay_tut_block.full { background: rgba(4, 6, 10, 0.74); }
+#slay_tut_spot { position: fixed; z-index: 2147483601; display: none; border-radius: 10px; pointer-events: none;
+    box-shadow: 0 0 0 9999px rgba(4, 6, 10, 0.74), 0 0 0 2px var(--slay-pink, #f472b6), 0 0 22px 2px rgba(244, 114, 182, 0.55);
+    transition: left .22s, top .22s, width .22s, height .22s; }
+#slay_tut_ring { position: fixed; z-index: 2147483602; display: none; border-radius: 9px; pointer-events: none;
+    box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--slay-pink, #f472b6); animation: slay-tut-pulse 1.3s ease-in-out infinite; }
+@keyframes slay-tut-pulse { 0%, 100% { box-shadow: 0 0 0 2px #fff, 0 0 0 5px #f472b6; } 50% { box-shadow: 0 0 0 2px #fff, 0 0 0 9px rgba(244, 114, 182, 0.35); } }
+#slay_tut_card { position: fixed; z-index: 2147483603; display: none; width: 330px; max-width: calc(100vw - 24px); box-sizing: border-box;
+    background: #16161c; color: #e6e3ee; border: 1px solid rgba(244, 114, 182, 0.45); border-radius: 14px; padding: 14px 16px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65); font-size: 14px; line-height: 1.5; text-shadow: none; text-align: left; }
+#slay_tut_card.center { left: 50vw !important; top: 50vh !important; top: 50dvh !important; transform: translate(-50%, -50%); width: 390px; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
+#slay_tut_card * { box-sizing: border-box; text-shadow: none; }
+.slay-tut-top { display: flex; align-items: center; gap: 8px; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--slay-pink, #f472b6); }
+.slay-tut-top .n { margin-left: auto; letter-spacing: 0; text-transform: none; color: #9a97a6; font-size: 12px; }
+.slay-tut-x { width: 28px; height: 28px; border-radius: 7px; border: 0; background: rgba(255, 255, 255, 0.08); color: inherit; cursor: pointer; font-size: 15px; line-height: 1; padding: 0; }
+.slay-tut-bar { height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.1); margin: 9px 0 12px; overflow: hidden; }
+.slay-tut-bar i { display: block; height: 100%; background: var(--slay-pink, #f472b6); transition: width .25s; }
+.slay-tut-h { font-size: 16px; font-weight: 650; margin: 0 0 6px; color: #fff; }
+.slay-tut-p { font-size: 13.5px; line-height: 1.55; color: #d6d2e4; margin: 0 0 6px; }
+.slay-tut-p b { color: #fff; }
+.slay-tut-dim { opacity: .6; font-size: 12.5px; }
+.slay-tut-more { font-size: 12.5px; color: #6fd3c7; text-decoration: none; cursor: pointer; }
+.slay-tut-more:hover { text-decoration: underline; }
+.slay-tut-nav { display: flex; gap: 8px; margin-top: 14px; }
+.slay-tut-b { min-height: 40px; flex: 1; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.06); color: inherit; cursor: pointer; font: inherit; font-size: 13.5px; padding: 6px 12px; }
+.slay-tut-b.pri { background: var(--slay-pink, #f472b6); border-color: var(--slay-pink, #f472b6); color: #17171d; font-weight: 600; }
+.slay-tut-b.sm { flex: 0 0 auto; opacity: .85; }
+.slay-tut-hub { display: flex; flex-direction: column; gap: 7px; margin: 12px 0 2px; }
+.slay-tut-hub button { display: flex; align-items: center; gap: 10px; text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.04); color: inherit; font: inherit; cursor: pointer; }
+.slay-tut-hub button:hover { border-color: var(--slay-pink, #f472b6); }
+.slay-tut-hub small { margin-left: auto; opacity: .55; font-size: 12px; white-space: nowrap; }
+.slay-tut-hub .ok { color: var(--slay-pink, #f472b6); width: 14px; }
+.slay-tut-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.slay-tut-chip { padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.04); font-size: 12px; cursor: pointer; }
+.slay-tut-chip:hover { border-color: var(--slay-pink, #f472b6); }
+.slay-tut-chip.done { border-color: rgba(244, 114, 182, 0.55); color: var(--slay-pink, #f472b6); }
+body.slay-tut-on #chat .iig-regen-btn, body.slay-tut-on #chat .iig-dl-btn { opacity: 1 !important; visibility: visible !important; }
+@media (max-width: 700px) {
+    #slay_tut_card:not(.center) { width: 100vw; max-width: 100vw; border-radius: 16px 16px 0 0; padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+    #slay_tut_card.top:not(.center) { border-radius: 0 0 16px 16px; padding-top: max(14px, env(safe-area-inset-top)); padding-bottom: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #slay_tut_spot, .slay-tut-bar i { transition: none; }
+    #slay_tut_ring { animation: none; }
+}
